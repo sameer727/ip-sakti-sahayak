@@ -522,8 +522,19 @@ def _attach_frontend(app) -> None:
         from . import enhanced_features
         return {
             "forms": enhanced_features.STATUTORY_FORMS,
+            "bundles": enhanced_features.FILING_BUNDLES,
             "total_count": len(enhanced_features.STATUTORY_FORMS),
         }
+
+    @app.post("/api/patent-screener", include_in_schema=True)
+    def patent_screener(payload: dict) -> dict:
+        from . import enhanced_features
+        return enhanced_features.analyze_patentability(payload)
+
+    @app.get("/api/regimes/compare", include_in_schema=True)
+    def regimes_compare() -> dict:
+        from . import enhanced_features
+        return enhanced_features.REGIME_COMPARISON
 
     @app.post("/api/escalate", include_in_schema=True)
     def escalate(payload: dict) -> dict:
@@ -562,6 +573,35 @@ def _attach_frontend(app) -> None:
             "status": "ok",
             "source_text": text,
             "translated_text": translated,
+            "source_language": source_lang,
+            "target_language": target_lang,
+            "provider": "bhashini",
+        }
+
+    @app.post("/api/bhashini/translate-batch", include_in_schema=True)
+    def bhashini_translate_batch(payload: dict) -> dict:
+        from ipsakti.core.bhashini import get_bhashini_client
+        raw_texts = payload.get("texts") or []
+        if not isinstance(raw_texts, list):
+            raw_texts = [raw_texts]
+        texts = [str(t) for t in raw_texts]
+        source_lang = (payload.get("source_language") or "en").strip()
+        target_lang = (payload.get("target_language") or "hi").strip()
+        norm_source = "gom" if source_lang.lower() == "kok" else source_lang.lower()
+        norm_target = "gom" if target_lang.lower() == "kok" else target_lang.lower()
+
+        if not texts or norm_source == norm_target:
+            translations = list(texts)
+        else:
+            client = get_bhashini_client()
+            translations = client.translate_batch(
+                texts,
+                source_lang=norm_source,
+                target_lang=norm_target,
+            )
+        return {
+            "status": "ok",
+            "translations": translations,
             "source_language": source_lang,
             "target_language": target_lang,
             "provider": "bhashini",

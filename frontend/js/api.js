@@ -41,5 +41,27 @@ const API = (() => {
     }),
 
     classifyQuestions: () => request("/api/classify/questions", { method: "GET" }),
+
+    forms: () => request("/api/forms", { method: "GET" }),
+
+    patentScreener: (payload) => request("/api/patent-screener", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+    regimesCompare: () => request("/api/regimes/compare", { method: "GET" }),
+
+    translateBatch: (payload) => request("/api/bhashini/translate-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+    bhashiniTranslate: (payload) => request("/api/bhashini/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   };
 })();

@@ -8,6 +8,9 @@ const Classifier = (() => {
   let questions = [];
   let selectedAnswers = {};
   let lastResult = null;
+  let questionsRenderSeq = 0;
+  let resultRenderSeq = 0;
+  const transCache = {};
 
   const els = {
     view: () => document.getElementById("view-classifier"),
@@ -24,6 +27,66 @@ const Classifier = (() => {
     return div.innerHTML;
   }
 
+  /* ── 22-language batch translation cache ────────────────────────── */
+
+  function getLangCache(lang) {
+    if (!transCache[lang]) {
+      transCache[lang] = {};
+      try {
+        const raw = localStorage.getItem(`ipsakti_cls_i18n_${lang}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            transCache[lang] = parsed;
+          }
+        }
+      } catch (e) { /* ignore storage errors */ }
+    }
+    return transCache[lang];
+  }
+
+  function saveLangCache(lang) {
+    try {
+      localStorage.setItem(`ipsakti_cls_i18n_${lang}`, JSON.stringify(transCache[lang] || {}));
+    } catch (e) { /* ignore quota errors */ }
+  }
+
+  async function translateTexts(texts, lang) {
+    if (!lang || lang === "en" || lang === "hi" || !Array.isArray(texts) || !texts.length) {
+      return texts;
+    }
+    const cache = getLangCache(lang);
+    const missing = [];
+    const seen = new Set();
+    texts.forEach((t) => {
+      if (typeof t === "string" && t.trim() && cache[t] === undefined && !seen.has(t)) {
+        seen.add(t);
+        missing.push(t);
+      }
+    });
+
+    if (missing.length && typeof API !== "undefined" && typeof API.translateBatch === "function") {
+      try {
+        const data = await API.translateBatch({
+          texts: missing,
+          source_language: "en",
+          target_language: lang,
+        });
+        const out = (data && (data.translations || data.translated_texts || data.results || data.outputs)) || [];
+        if (Array.isArray(out) && out.length === missing.length) {
+          missing.forEach((src, i) => {
+            cache[src] = out[i] || src;
+          });
+          saveLangCache(lang);
+        }
+      } catch (err) {
+        console.warn("Classifier translateBatch fallback:", err);
+      }
+    }
+
+    return texts.map((t) => (typeof t === "string" && cache[t] ? cache[t] : t));
+  }
+
   /* ── question rendering ─────────────────────────────────────────── */
 
   async function loadQuestions() {
@@ -31,7 +94,7 @@ const Classifier = (() => {
     try {
       const data = await API.classifyQuestions();
       questions = data.questions;
-      renderQuestions();
+      await renderQuestions();
     } catch (err) {
       els.questions().innerHTML =
         `<div class="error-banner"><svg class="icon"><use href="#i-alert"/></svg>` +
@@ -39,14 +102,35 @@ const Classifier = (() => {
     }
   }
 
-  function renderQuestions() {
+  async function renderQuestions() {
     const lang = I18N.lang;
+    const seq = ++questionsRenderSeq;
+    let translatedMap = null;
+
+    if (lang !== "en" && lang !== "hi" && questions.length) {
+      const batch = [];
+      questions.forEach((q) => {
+        batch.push(q.text);
+        Object.keys(q.options).forEach((k) => batch.push(q.options[k]));
+      });
+      const translated = await translateTexts(batch, lang);
+      if (seq !== questionsRenderSeq) return;
+      translatedMap = new Map();
+      batch.forEach((src, idx) => translatedMap.set(src, translated[idx] || src));
+    }
+
+    if (seq !== questionsRenderSeq) return;
+
     els.questions().innerHTML = questions.map((q) => {
       const optionKeys = Object.keys(q.options);
       const rows = optionKeys.map((key) => {
         const checked = selectedAnswers[q.id] === key ? " selected" : "";
-        const labelMain = lang === "hi" ? q.options_hi[key] : q.options[key];
-        const labelAlt = lang === "hi" ? q.options[key] : q.options_hi[key];
+        const labelMain = lang === "hi"
+          ? q.options_hi[key]
+          : (translatedMap ? translatedMap.get(q.options[key]) : q.options[key]);
+        const labelAlt = lang === "hi"
+          ? q.options[key]
+          : (lang === "en" ? q.options_hi[key] : q.options[key]);
         return `
           <label class="cls-option${checked}">
             <input type="radio" name="${esc(q.id)}" value="${esc(key)}"
@@ -57,8 +141,12 @@ const Classifier = (() => {
             </span>
           </label>`;
       }).join("");
-      const questionMain = lang === "hi" ? q.text_hi : q.text;
-      const questionAlt = lang === "hi" ? q.text : q.text_hi;
+      const questionMain = lang === "hi"
+        ? q.text_hi
+        : (translatedMap ? translatedMap.get(q.text) : q.text);
+      const questionAlt = lang === "hi"
+        ? q.text
+        : (lang === "en" ? q.text_hi : q.text);
       return `
         <fieldset class="cls-question" data-question="${esc(q.id)}">
           <legend class="visually-hidden">${esc(q.id)}</legend>
@@ -81,10 +169,11 @@ const Classifier = (() => {
   /* ── classification ─────────────────────────────────────────────── */
 
   async function classify() {
+    const apiLang = I18N.lang === "hi" ? "hi" : "en";
     const payload = {
       answers: { ...selectedAnswers },
       jurisdiction: els.jurisdiction().value || "India",
-      language: I18N.lang,
+      language: apiLang,
     };
     els.result().classList.remove("hidden");
     els.result().innerHTML = `<p class="muted"><span class="typing"><i></i><i></i><i></i></span></p>`;
@@ -92,7 +181,7 @@ const Classifier = (() => {
     try {
       const result = await API.classify(payload);
       lastResult = result;
-      renderResult(result, (performance.now() - started) / 1000);
+      await renderResult(result, (performance.now() - started) / 1000);
     } catch (err) {
       renderError(err);
     }
@@ -108,32 +197,58 @@ const Classifier = (() => {
       </div>`;
   }
 
-  function renderResult(result, seconds) {
+  async function renderResult(result, seconds) {
     const lang = I18N.lang;
+    const seq = ++resultRenderSeq;
     const uncertain = result.formulation_class === "Uncertain";
-    const label = lang === "hi"
+
+    let label = lang === "hi"
       ? (result.category_labels && result.category_labels.hi) || result.formulation_class
       : (result.category_labels && result.category_labels.en) || result.formulation_class;
+    let descText = result.description || "";
+    let regimesList = Array.isArray(result.relevant_regimes) ? [...result.relevant_regimes] : [];
+    let suggestedList = Array.isArray(result.suggested_questions)
+      ? result.suggested_questions.map((sq) => (lang === "hi" ? (sq.hi || sq.en) : (sq.en || sq.hi)))
+      : [];
+    let clarifyText = result.clarification_prompt || "";
+    let tkdlText = result.tkdl_pointer || "";
 
-    const regimes = (result.relevant_regimes || []).map((r) => `<li>${esc(r)}</li>`).join("");
+    if (lang !== "en" && lang !== "hi") {
+      const batch = [label, descText];
+      if (clarifyText) batch.push(clarifyText);
+      if (tkdlText) batch.push(tkdlText);
+      regimesList.forEach((r) => batch.push(r));
+      suggestedList.forEach((s) => batch.push(s));
+
+      const translated = await translateTexts(batch, lang);
+      if (seq !== resultRenderSeq) return;
+      let idx = 0;
+      label = translated[idx++] || label;
+      descText = translated[idx++] || descText;
+      if (clarifyText) clarifyText = translated[idx++] || clarifyText;
+      if (tkdlText) tkdlText = translated[idx++] || tkdlText;
+      regimesList = regimesList.map(() => translated[idx++] || "");
+      suggestedList = suggestedList.map(() => translated[idx++] || "");
+    }
+
+    if (seq !== resultRenderSeq) return;
+
+    const regimes = regimesList.map((r) => `<li>${esc(r)}</li>`).join("");
     const regimesBlock = regimes
       ? `<h4 class="result-sub">${esc(I18N.t("relevantRegimes"))}</h4><ul class="cls-regimes">${regimes}</ul>`
       : "";
 
-    const tkdlBlock = result.tkdl_pointer
-      ? `<div class="cls-tkdl"><strong>${esc(I18N.t("tkdlHeading"))}:</strong> ${esc(result.tkdl_pointer)}</div>`
+    const tkdlBlock = tkdlText
+      ? `<div class="cls-tkdl"><strong>${esc(I18N.t("tkdlHeading"))}:</strong> ${esc(tkdlText)}</div>`
       : "";
 
-    const clarifyBlock = result.needs_clarification && result.clarification_prompt
-      ? `<div class="cls-clarify"><strong>${esc(I18N.t("clarificationNeeded"))}:</strong> ${esc(result.clarification_prompt)}</div>`
+    const clarifyBlock = result.needs_clarification && clarifyText
+      ? `<div class="cls-clarify"><strong>${esc(I18N.t("clarificationNeeded"))}:</strong> ${esc(clarifyText)}</div>`
       : "";
 
     let suggestedBlock = "";
-    if (Array.isArray(result.suggested_questions) && result.suggested_questions.length) {
-      const items = result.suggested_questions.map((sq) => {
-        const text = lang === "hi" ? (sq.hi || sq.en) : (sq.en || sq.hi);
-        return `<li>${esc(text)}</li>`;
-      }).join("");
+    if (suggestedList.length) {
+      const items = suggestedList.map((text) => `<li>${esc(text)}</li>`).join("");
       suggestedBlock = `<h4 class="result-sub">${esc(I18N.t("suggestedQuestions"))}</h4><ul class="cls-suggested">${items}</ul>`;
     }
 
@@ -146,15 +261,37 @@ const Classifier = (() => {
     els.result().innerHTML = `
       <div class="cls-result-head">
         <span class="cls-class-badge${uncertain ? " uncertain" : ""}">${esc(label)}</span>
+        <button type="button" class="btn-ghost btn-small" id="clsExportDossierBtn">📄 ${esc(I18N.t("exportDossier"))}</button>
       </div>
       ${confBadge(result)}
-      <p class="cls-desc">${esc(result.description)}</p>
+      <p class="cls-desc">${esc(descText)}</p>
       ${clarifyBlock}
       ${regimesBlock}
       ${tkdlBlock}
       ${suggestedBlock}
       ${reasoningBlock}
       <p class="answer-foot">${esc(I18N.t("disclaimerTitle"))}: ${esc(I18N.t("disclaimerBody"))}</p>`;
+
+    const exportBtn = document.getElementById("clsExportDossierBtn");
+    if (exportBtn) {
+      exportBtn.addEventListener("click", () => {
+        if (typeof window.exportComplianceDossier === "function") {
+          window.exportComplianceDossier({
+            title: `Formulation Classification: ${label}`,
+            jurisdiction: result.jurisdiction || (els.jurisdiction() && els.jurisdiction().value) || "India",
+            formulationClass: result.formulation_class,
+            summary: descText,
+            regimes: regimesList,
+            tkdlPointer: tkdlText || result.tkdl_pointer || null,
+            confidence: result.confidence,
+            confidenceScore: result.confidence_score,
+            reasoning: result.reasoning || [],
+            suggestedQuestions: suggestedList,
+            classifierResult: result,
+          });
+        }
+      });
+    }
 
     highlightBlocking(result);
   }
@@ -207,7 +344,14 @@ const Classifier = (() => {
     document.addEventListener("i18n:changed", () => {
       if (questions.length) {
         renderQuestions();
-        if (lastResult) renderResult(lastResult, 0);
+        if (lastResult) {
+          const neededApiLang = I18N.lang === "hi" ? "hi" : "en";
+          if (lastResult.language && lastResult.language !== neededApiLang) {
+            classify();
+          } else {
+            renderResult(lastResult, 0);
+          }
+        }
       }
     });
   }

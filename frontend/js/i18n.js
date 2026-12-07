@@ -36,6 +36,8 @@ const I18N = (() => {
       brandSub: "AI Assistant for Ayurvedic IP & Regulatory Guidance",
       navChat: "Chat Assistant",
       navClassifier: "Formulation Classifier",
+      navScreener: "Patent Screener",
+      navCompare: "Regime Comparator",
       navGis: "GIS & Geo-Origin",
       navGraph: "Knowledge Graph",
       navForms: "Forms & Registries",
@@ -55,6 +57,8 @@ const I18N = (() => {
       moreIndicPlaceholder: "More Indic Languages (22) ▾",
       chatHint: "Ask an India or International IP / regulatory question about an Ayurvedic product.",
       classifierHint: "Answer the guided questions — the classifier sorts your product into its regulatory category.",
+      screenerHint: "Check Section 3(p) patentability and TKDL prior-art risk for your Ayurvedic formulation.",
+      compareHint: "Compare regulatory pathways across Classical, Proprietary, Phytopharmaceutical, Ayurveda-Aahar and Cosmetics.",
       gisHint: "Ayurveda Geographical Indications (GI), BDA §10(4)(d) origin disclosure and remote sensing habitat analysis.",
       graphHint: "Interactive relational knowledge graph: Formulations → Statutes → Case Law → International Treaties.",
       formsHint: "Official IP India, NBA, FoSCoS and WIPO statutory forms, fee calculators and portal links.",
@@ -93,6 +97,15 @@ const I18N = (() => {
       errUnavailable: "This capability is not available in the current build. Please try again later.",
       errGeneric: "Something went wrong while handling the request. Please try again.",
       newChat: "New conversation",
+      savedCases: "Saved cases",
+      noSavedCases: "No saved conversations yet.",
+      darkMode: "Dark mode",
+      lightMode: "Light mode",
+      insightsBtn: "Insights & Sources",
+      copyAnswer: "Copy answer",
+      copied: "Copied!",
+      exportDossier: "Export Dossier",
+      followUpsLabel: "Suggested follow-ups",
       responseMeta: "Response",
       noResponseYet: "No response yet — ask a question to see confidence, status and routing details.",
       specialists: "Connected specialists",
@@ -160,6 +173,8 @@ const I18N = (() => {
       brandSub: "आयुर्वेदिक IP एवं नियामक मार्गदर्शन हेतु AI सहायक",
       navChat: "चैट सहायक",
       navClassifier: "फॉर्मूलेशन वर्गीकरण",
+      navScreener: "पेटेंट एवं TKDL जाँच",
+      navCompare: "नियामक तुलना",
       navGis: "जीआईएस एवं भू-उत्पत्ति",
       navGraph: "ज्ञान आलेख",
       navForms: "वैधानिक प्रपत्र",
@@ -179,6 +194,8 @@ const I18N = (() => {
       moreIndicPlaceholder: "अधिक भारतीय भाषाएँ (22) ▾",
       chatHint: "आयुर्वेदिक उत्पाद से जुड़े भारत या अंतरराष्ट्रीय IP / नियामक प्रश्न पूछें।",
       classifierHint: "निर्देशित प्रश्नों के उत्तर दें — वर्गीकरण आपके उत्पाद को उसकी नियामक श्रेणी में रखता है।",
+      screenerHint: "क्लासिकल और स्वामित्व फॉर्मूलेशन के लिए धारा 3(p) पेटेंट योग्यता तथा TKDL पूर्व-कला जोखिम जाँचें।",
+      compareHint: "शास्त्रीय, स्वामित्व, फाइटोफार्मास्युटिकल, आयुर्वेद आहार और कॉस्मेटिक नियामक मार्गों की तुलना करें।",
       gisHint: "आयुर्वेदिक भौगोलिक संकेत (जीआई), बीडीए धारा १०(४)(घ) भू-उत्पत्ति घोषणा एवं उपग्रह पर्यावरण विश्लेषण।",
       graphHint: "परस्पर संबंधित ज्ञान आलेख: फॉर्मूलेशन → विधियाँ → न्यायिक निर्णय → अंतरराष्ट्रीय संधियाँ।",
       formsHint: "आईपी इंडिया, एनबीए, फोस्कोस एवं विपो के आधिकारिक वैधानिक प्रपत्र व शुल्क।",
@@ -217,6 +234,15 @@ const I18N = (() => {
       errUnavailable: "यह क्षमता वर्तमान बिल्ड में उपलब्ध नहीं है। कृपया बाद में पुनः प्रयास करें।",
       errGeneric: "अनुरोध संभालते समय कुछ गड़बड़ हुई। कृपया पुनः प्रयास करें।",
       newChat: "नई बातचीत",
+      savedCases: "सहेजे गए मामले",
+      noSavedCases: "अभी कोई सहेजी गई बातचीत नहीं है।",
+      darkMode: "डार्क मोड",
+      lightMode: "लाइट मोड",
+      insightsBtn: "विवरण व स्रोत",
+      copyAnswer: "उत्तर कॉपी करें",
+      copied: "कॉपी हो गया!",
+      exportDossier: "डोज़ियर निर्यात करें",
+      followUpsLabel: "संबंधित अनुवर्ती प्रश्न",
       responseMeta: "उत्तर",
       noResponseYet: "अभी कोई उत्तर नहीं — विश्वास स्तर, स्थिति और विवरण देखने के लिए प्रश्न पूछें।",
       specialists: "जुड़े विशेषज्ञ",
@@ -1312,11 +1338,14 @@ const I18N = (() => {
 
     // 4. Update dynamic view header titles and hints if currently active
     const viewTitle = document.getElementById("viewTitle");
+    const viewHint = document.getElementById("viewHint");
     const activeNav = document.querySelector(".nav-item.active");
-    if (viewTitle && activeNav && activeNav.dataset.view) {
+    if (activeNav && activeNav.dataset.view) {
       const viewMap = {
         chat: "navChat",
         classifier: "navClassifier",
+        screener: "navScreener",
+        compare: "navCompare",
         gis: "navGis",
         graph: "navGraph",
         forms: "navForms",
@@ -1324,8 +1353,21 @@ const I18N = (() => {
         about: "navAbout",
         help: "navHelp",
       };
-      const titleKey = viewMap[activeNav.dataset.view] || "navChat";
-      viewTitle.textContent = t(titleKey);
+      const hintMap = {
+        chat: "chatHint",
+        classifier: "classifierHint",
+        screener: "screenerHint",
+        compare: "compareHint",
+        gis: "gisHint",
+        graph: "graphHint",
+        forms: "formsHint",
+        audit: "auditHint",
+        about: "aboutHint",
+        help: "helpHint",
+      };
+      const v = activeNav.dataset.view;
+      if (viewTitle) viewTitle.textContent = t(viewMap[v] || "navChat");
+      if (viewHint) viewHint.textContent = t(hintMap[v] || "chatHint");
     }
 
     // 5. Notify listeners across the application
