@@ -325,3 +325,135 @@ def test_bhashini_translate_batch_mocked_hindi_and_konkani(client):
     mock_client.translate_batch.assert_any_call(
         ["Konkani translation"], source_lang="en", target_lang="gom"
     )
+
+
+# ---------------------------------------------------------------------------
+# 5. Hardening & Boundary Tests
+# ---------------------------------------------------------------------------
+
+
+def test_normalize_language_code_and_translate_endpoint(client):
+    from ipsakti.core.bhashini import normalize_language_code
+
+    assert normalize_language_code("kok") == "gom"
+    assert normalize_language_code("  KOK ") == "gom"
+    assert normalize_language_code("HI") == "hi"
+    assert normalize_language_code(None) == ""
+
+    mock_client = MagicMock()
+    mock_client.translate.return_value = "कोंकणी मजकूर"
+    with patch("ipsakti.core.bhashini.get_bhashini_client", return_value=mock_client):
+        resp = client.post(
+            "/api/bhashini/translate",
+            json={
+                "text": "Konkani text",
+                "source_language": " EN ",
+                "target_language": "kok",
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["source_language"] == "en"
+    assert body["target_language"] == "gom"
+    assert body["translated_text"] == "कोंकणी मजकूर"
+    mock_client.translate.assert_called_once_with(
+        "Konkani text", source_lang="en", target_lang="gom"
+    )
+
+
+def test_bhashini_translate_batch_chunking_alignment_and_limit(client):
+    from ipsakti.core.bhashini import BhashiniClient
+
+    # > 25 items with empty & whitespace strings interspersed -> exact index alignment
+    items = [f"Term {i}" for i in range(30)]
+    items[3] = ""
+    items[17] = "   "
+    items[27] = ""
+
+    bhashini_client = BhashiniClient(
+        user_id="u", api_key="k", inference_key="inf"
+    )
+    seen_chunk_sizes = []
+
+    def fake_chunk(chunk_texts, source_lang, target_lang, pipeline):
+        seen_chunk_sizes.append(len(chunk_texts))
+        assert source_lang == "en"
+        assert target_lang == "gom"
+        return [f"gom:{t}" for t in chunk_texts]
+
+    with patch.object(bhashini_client, "resolve_pipeline", return_value={"service_id": "s", "callback_url": "http://x", "header_name": "h", "header_value": "v"}):
+        with patch.object(bhashini_client, "_translate_chunk", side_effect=fake_chunk):
+            out = bhashini_client.translate_batch(items, source_lang="en", target_lang="kok")
+
+    assert len(out) == 30
+    assert seen_chunk_sizes == [25, 2]  # 27 non-empty items chunked as 25 + 2
+    assert out[0] == "gom:Term 0"
+    assert out[3] == ""
+    assert out[17] == "   "
+    assert out[27] == ""
+    assert out[29] == "gom:Term 29"
+
+    # API endpoint preserves order/count across > 25 items
+    payload_30 = [f"Text {i}" for i in range(30)]
+    with patch("ipsakti.core.bhashini.get_bhashini_client", return_value=bhashini_client):
+        with patch.object(bhashini_client, "resolve_pipeline", return_value={"service_id": "s", "callback_url": "http://x", "header_name": "h", "header_value": "v"}):
+            with patch.object(bhashini_client, "_translate_chunk", side_effect=fake_chunk):
+                resp = client.post(
+                    "/api/bhashini/translate-batch",
+                    json={"texts": payload_30, "source_language": "en", "target_language": "kok"},
+                )
+    assert resp.status_code == 200
+    assert len(resp.json()["translations"]) == 30
+    assert resp.json()["translations"][29] == "gom:Text 29"
+
+    # > 100 items rejected with HTTP 400
+    resp_too_many = client.post(
+        "/api/bhashini/translate-batch",
+        json={"texts": ["x"] * 101, "source_language": "en", "target_language": "hi"},
+    )
+    assert resp_too_many.status_code == 400
+
+
+def test_patentability_empty_input_boundary():
+    from ipsakti.integration.enhanced_features import analyze_patentability
+
+    res = analyze_patentability({})
+    assert res["risk_level"] == "MEDIUM"
+    assert any("botanical ingredients" in step.lower() for step in res["actionable_steps"])
+
+    res_blank = analyze_patentability({
+        "ingredients": "   ",
+        "classical_reference": "Charaka Samhita",
+        "extraction_method": "",
+        "novelty_claim": None,
+    })
+    assert res_blank["risk_level"] == "MEDIUM"
+    assert any("botanical ingredients" in step.lower() for step in res_blank["actionable_steps"])
+
+
+def test_escalation_tickets_fifo_cap_and_sanitization():
+    from ipsakti.integration import enhanced_features
+
+    snapshot = dict(enhanced_features._ESCALATION_TICKETS)
+    audit_snapshot = list(enhanced_features._AUDIT_LOGS)
+    try:
+        enhanced_features._ESCALATION_TICKETS.clear()
+        first_ticket = enhanced_features.submit_escalation({
+            "query": "  First query  ",
+            "user_name": None,
+            "citations": None,
+        })
+        assert first_ticket["query"] == "First query"
+        assert first_ticket["user_name"] == ""
+        assert first_ticket["citations_count"] == 0
+
+        for i in range(1005):
+            enhanced_features.submit_escalation({"query": f"Query {i}"})
+
+        assert len(enhanced_features._ESCALATION_TICKETS) == 1000
+        assert enhanced_features.get_escalation_ticket(first_ticket["ticket_id"]) is None
+    finally:
+        enhanced_features._ESCALATION_TICKETS.clear()
+        enhanced_features._ESCALATION_TICKETS.update(snapshot)
+        enhanced_features._AUDIT_LOGS[:] = audit_snapshot
+

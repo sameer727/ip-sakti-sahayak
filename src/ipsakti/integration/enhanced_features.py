@@ -600,34 +600,47 @@ FILING_BUNDLES: List[Dict[str, Any]] = [
 # 4. Human IP Facilitator Escalation Desk
 # ---------------------------------------------------------------------------
 
+_MAX_MEMORY_RECORDS = 1000
 _ESCALATION_TICKETS: Dict[str, Dict[str, Any]] = {}
 _AUDIT_LOGS: List[Dict[str, Any]] = []
 
 
+def _clean_bounded_str(val: Any, max_len: int = 2000) -> str:
+    if val is None:
+        return ""
+    return str(val).strip()[:max_len]
+
+
 def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Process and log an escalation to the Ministry of Ayush / AIIA-ICAINE IP Facilitator Desk."""
+    payload = payload or {}
     ticket_id = f"AIIA-IP-{datetime.datetime.now().year}-{uuid.uuid4().hex[:6].upper()}"
     timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    
+    raw_citations = payload.get("citations")
+    citations_count = len(raw_citations) if isinstance(raw_citations, list) else 0
+    formulation_class = _clean_bounded_str(payload.get("formulation_class"), 100) or None
+
     ticket = {
         "ticket_id": ticket_id,
         "status": "submitted",
         "submitted_at": timestamp,
-        "query": payload.get("query", "").strip(),
-        "jurisdiction": payload.get("jurisdiction", "India"),
-        "formulation_class": payload.get("formulation_class"),
-        "user_name": payload.get("user_name", "").strip(),
-        "user_email": payload.get("user_email", "").strip(),
-        "user_phone": payload.get("user_phone", "").strip(),
-        "user_organization": payload.get("user_organization", "").strip(),
-        "details": payload.get("details", "").strip(),
-        "citations_count": len(payload.get("citations", [])),
+        "query": _clean_bounded_str(payload.get("query"), 2000),
+        "jurisdiction": _clean_bounded_str(payload.get("jurisdiction"), 100) or "India",
+        "formulation_class": formulation_class,
+        "user_name": _clean_bounded_str(payload.get("user_name"), 200),
+        "user_email": _clean_bounded_str(payload.get("user_email"), 254),
+        "user_phone": _clean_bounded_str(payload.get("user_phone"), 40),
+        "user_organization": _clean_bounded_str(payload.get("user_organization"), 300),
+        "details": _clean_bounded_str(payload.get("details"), 4000),
+        "citations_count": citations_count,
         "assigned_desk": "Ministry of Ayush / AIIA-ICAINE IP Facilitation Cell",
         "expected_response_hours": 48,
         "facilitator_notes": "Assigned to empanelled AYUSH Patent Attorney / Regulatory Facilitator. Client will be contacted via registered email.",
     }
-    
+
     _ESCALATION_TICKETS[ticket_id] = ticket
+    while len(_ESCALATION_TICKETS) > _MAX_MEMORY_RECORDS:
+        del _ESCALATION_TICKETS[next(iter(_ESCALATION_TICKETS))]
     
     # Log to DPDP audit trail
     log_audit_event({
@@ -733,6 +746,7 @@ def _is_truthy_origin(val: Any) -> bool:
 
 def analyze_patentability(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Deterministic Section 3(p), §3(e), §3(d), §10(4)(d) & TKDL pre-screener for Ayurvedic inventions."""
+    payload = payload or {}
     ingredients = _normalize_text_field(payload.get("ingredients") or payload.get("ingredients_list"))
     classical_ref = _normalize_text_field(payload.get("classical_reference"))
     extraction_method = _normalize_text_field(payload.get("extraction_method"))
@@ -743,6 +757,8 @@ def analyze_patentability(payload: Dict[str, Any]) -> Dict[str, Any]:
     if raw_bio_origin is None:
         raw_bio_origin = payload.get("biological_origin")
     bio_origin_india = _is_truthy_origin(raw_bio_origin)
+
+    is_empty_submission = not ingredients and not extraction_method and not novelty_claim
 
     ref_lower = classical_ref.lower().replace("_", " ")
     ing_lower = ingredients.lower().replace("_", " ")
@@ -768,7 +784,17 @@ def analyze_patentability(payload: Dict[str, Any]) -> Dict[str, Any]:
             "reason": explanation,
         })
 
-    if (has_classical_ref and not has_technical_advance) or (has_classical_prep and not has_technical_advance) or (has_mere_admixture and not has_technical_advance):
+    if is_empty_submission:
+        risk_level = "MEDIUM"
+        section_3p_triggered = False
+        tkdl_overlap_risk = "MEDIUM"
+        recommended_route = "Incomplete Input — Enter Botanical Ingredients & Process Details"
+        _add_bar(
+            "Patents Act §3(p) / §3(e)",
+            "PENDING_INPUT",
+            "Enter botanical ingredients, extraction method, and novelty claim to complete §3(p) and §3(e) screening.",
+        )
+    elif (has_classical_ref and not has_technical_advance) or (has_classical_prep and not has_technical_advance) or (has_mere_admixture and not has_technical_advance):
         risk_level = "HIGH"
         section_3p_triggered = True
         tkdl_overlap_risk = "HIGH" if (has_classical_ref or has_classical_prep or has_known_herb) else "MEDIUM"
@@ -885,7 +911,11 @@ def analyze_patentability(payload: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     actionable_steps: List[str] = []
-    if section_3p_triggered:
+    if is_empty_submission:
+        actionable_steps.append(
+            "Enter botanical ingredients, extraction process, and novelty claim to run a complete §3(p), §3(e), and TKDL patentability assessment."
+        )
+    elif section_3p_triggered:
         actionable_steps.append(
             "Do not file a bare composition patent claiming known therapeutic properties; evaluate State Licensing Authority (SLA) Classical or Proprietary Ayurvedic license or Trade Secret + Trademark (Form TM-A) protection."
         )

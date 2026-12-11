@@ -7,6 +7,7 @@ const App = (() => {
   const savedLang = (typeof localStorage !== "undefined" && localStorage.getItem("ipsakti_lang")) || "en";
   const CASES_STORAGE_KEY = "ipsakti_cases_v1";
   const MAX_SAVED_CASES = 12;
+  const RTL_LANGS = new Set(["ur", "sd", "ks"]);
 
   const state = {
     caseId: `case-${Date.now()}`,
@@ -78,6 +79,11 @@ const App = (() => {
     return div.innerHTML;
   }
 
+  function applyAnswerDirection(answerNode, langCode) {
+    if (!answerNode) return;
+    answerNode.setAttribute("dir", RTL_LANGS.has(langCode) ? "rtl" : "ltr");
+  }
+
   /* ── shell: navigation, toggles, health ─────────────────────────── */
 
   const VIEW_HINTS = {
@@ -110,7 +116,7 @@ const App = (() => {
           <div class="audit-stat"><span>Compliance:</span> <strong class="text-success">DPDP Act 2023 & MeitY AI Advisory Aligned</strong></div>
           <div class="audit-stat"><span>Data Sovereignty:</span> <strong>Processed on Indian Servers</strong></div>
           <div class="audit-stat"><span>Events Logged:</span> <strong>${logs.length}</strong></div>
-          <button type="button" class="btn-primary btn-small" id="exportAuditBtn">Export JSON Audit Trail</button>
+          <button type="button" class="btn-primary btn-small" id="exportAuditBtn" aria-label="Export JSON Audit Trail"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg><span>Export JSON Audit Trail</span></button>
         </div>
         <div class="table-scroll">
           <table class="audit-table">
@@ -327,7 +333,9 @@ const App = (() => {
               renderAnswer(shell, m.response, m.queryText || "");
             }
           } else {
-            shell.body.appendChild(answerParagraphs(m.text));
+            const answerEl = answerParagraphs(m.text);
+            applyAnswerDirection(answerEl, found.language || state.language);
+            shell.body.appendChild(answerEl);
           }
         }
       });
@@ -349,13 +357,18 @@ const App = (() => {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     const labelKey = isDark ? "lightMode" : "darkMode";
     const label = I18N.t(labelKey);
+    const iconId = isDark ? "i-sun" : "i-moon";
     btn.setAttribute("aria-pressed", String(isDark));
+    btn.setAttribute("aria-label", label);
     btn.title = label;
-    const span = btn.querySelector("span:not(.icon)");
-    if (span) {
-      span.textContent = label;
-    } else if (!btn.querySelector("svg")) {
-      btn.textContent = isDark ? `☀️ ${label}` : `🌙 ${label}`;
+    const useEl = btn.querySelector("svg use");
+    const labelEl = btn.querySelector(".theme-label");
+    if (useEl && labelEl) {
+      useEl.setAttribute("href", `#${iconId}`);
+      labelEl.setAttribute("data-i18n", labelKey);
+      labelEl.textContent = label;
+    } else {
+      btn.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#${iconId}"/></svg><span class="theme-label" data-i18n="${labelKey}">${esc(label)}</span>`;
     }
   }
 
@@ -937,7 +950,10 @@ const App = (() => {
       </div>`;
     shell.body.appendChild(banner);
     if (response.answer && response.answer.trim()) {
-      shell.body.appendChild(answerParagraphs(response.answer));
+      const answerEl = answerParagraphs(response.answer);
+      const displayLang = response._displayLang || response._baseLang || response.language || (state.language === "hi" ? "hi" : "en");
+      applyAnswerDirection(answerEl, displayLang);
+      shell.body.appendChild(answerEl);
     }
     const classificationCue = /classif/i.test(response.abstention_reason || "");
     if (classificationCue) {
@@ -956,7 +972,10 @@ const App = (() => {
 
   function renderAnswer(shell, response, queryText = "") {
     shell.body.innerHTML = "";
-    shell.body.appendChild(answerParagraphs(response.answer));
+    const answerEl = answerParagraphs(response.answer);
+    const displayLang = response._displayLang || response._baseLang || response.language || (state.language === "hi" ? "hi" : "en");
+    applyAnswerDirection(answerEl, displayLang);
+    shell.body.appendChild(answerEl);
 
     const section = document.createElement("div");
     section.className = "answer-section";
@@ -1049,13 +1068,13 @@ const App = (() => {
       }).join("");
 
       bhashiniBar.innerHTML = `
-        <span class="bhashini-tag">🌐 Bhashini NLTM:</span>
+        <span class="bhashini-tag"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-globe"/></svg><span>Bhashini NLTM:</span></span>
         ${quickLangs.map((q) => `<button type="button" class="btn-translate-lang${q.code === currentLang ? " active" : ""}" data-lang="${esc(q.code)}" title="${esc(q.title)}">${esc(q.label)}</button>`).join("")}
         <select class="select bhashini-lang-select" aria-label="Translate answer to any of 22 Indian languages">${selectOptions}</select>
         <div class="bhashini-actions">
-          <button type="button" class="btn-copy-answer" title="${esc(I18N.t("copyAnswer"))}">📋 ${esc(I18N.t("copyAnswer"))}</button>
-          <button type="button" class="btn-export-dossier" title="${esc(I18N.t("exportDossier"))}">📄 ${esc(I18N.t("exportDossier"))}</button>
-          <button type="button" class="btn-speak-answer" title="${esc(I18N.t("readAloud"))}">🔊 Listen</button>
+          <button type="button" class="btn-copy-answer" title="${esc(I18N.t("copyAnswer"))}" aria-label="${esc(I18N.t("copyAnswer"))}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg><span>${esc(I18N.t("copyAnswer"))}</span></button>
+          <button type="button" class="btn-export-dossier" title="${esc(I18N.t("exportDossier"))}" aria-label="${esc(I18N.t("exportDossier"))}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg><span>${esc(I18N.t("exportDossier"))}</span></button>
+          <button type="button" class="btn-speak-answer" title="${esc(I18N.t("readAloud"))}" aria-label="${esc(I18N.t("readAloud"))}"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-volume"/></svg><span>Listen</span></button>
         </div>
       `;
 
@@ -1078,14 +1097,19 @@ const App = (() => {
           currentLang = baseLang;
           if (answerNode) {
             answerNode.innerHTML = answerParagraphs(baseText).innerHTML;
+            applyAnswerDirection(answerNode, baseLang);
           }
           syncToolbarLang(currentLang);
           return;
         }
 
         const origLabel = triggerBtn ? triggerBtn.textContent : "";
+        const origMinWidth = triggerBtn ? triggerBtn.style.minWidth : "";
         if (triggerBtn) {
-          triggerBtn.textContent = "⏳...";
+          const width = triggerBtn.getBoundingClientRect().width;
+          if (width > 0) triggerBtn.style.minWidth = `${Math.ceil(width)}px`;
+          triggerBtn.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"/></svg><span>…</span>`;
+          triggerBtn.setAttribute("aria-busy", "true");
           triggerBtn.disabled = true;
         }
         if (langSelectEl) langSelectEl.disabled = true;
@@ -1101,6 +1125,7 @@ const App = (() => {
             currentLang = targetLang;
             if (answerNode) {
               answerNode.innerHTML = answerParagraphs(data.translated_text).innerHTML;
+              applyAnswerDirection(answerNode, targetLang);
             }
             syncToolbarLang(targetLang);
           }
@@ -1109,6 +1134,8 @@ const App = (() => {
         } finally {
           if (triggerBtn) {
             triggerBtn.textContent = origLabel;
+            triggerBtn.style.minWidth = origMinWidth;
+            triggerBtn.removeAttribute("aria-busy");
             triggerBtn.disabled = false;
           }
           if (langSelectEl) langSelectEl.disabled = false;
@@ -1126,9 +1153,35 @@ const App = (() => {
         if (copyBtn) {
           try {
             await copyToClipboard(currentText);
-            copyBtn.textContent = `✓ ${I18N.t("copied")}`;
-            window.setTimeout(() => {
-              copyBtn.textContent = `📋 ${I18N.t("copyAnswer")}`;
+            if (!copyBtn.dataset.origWidth) {
+              const width = Math.ceil(copyBtn.getBoundingClientRect().width);
+              if (width > 0) copyBtn.dataset.origWidth = String(width);
+            }
+            if (copyBtn.dataset.origWidth) {
+              copyBtn.style.minWidth = `${copyBtn.dataset.origWidth}px`;
+              copyBtn.style.justifyContent = "center";
+            }
+            const copyUse = copyBtn.querySelector("svg use");
+            const copySpan = copyBtn.querySelector("span");
+            if (copyUse && copySpan) {
+              copyUse.setAttribute("href", "#i-check");
+              copySpan.textContent = I18N.t("copied");
+            } else {
+              copyBtn.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"/></svg><span>${esc(I18N.t("copied"))}</span>`;
+            }
+            if (copyBtn._copyTimer) window.clearTimeout(copyBtn._copyTimer);
+            copyBtn._copyTimer = window.setTimeout(() => {
+              const u = copyBtn.querySelector("svg use");
+              const s = copyBtn.querySelector("span");
+              if (u && s) {
+                u.setAttribute("href", "#i-copy");
+                s.textContent = I18N.t("copyAnswer");
+              } else {
+                copyBtn.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg><span>${esc(I18N.t("copyAnswer"))}</span>`;
+              }
+              copyBtn.style.minWidth = "";
+              copyBtn.style.justifyContent = "";
+              copyBtn._copyTimer = null;
             }, 1800);
           } catch (err) {
             console.warn("Clipboard copy failed:", err);

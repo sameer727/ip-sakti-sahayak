@@ -93,6 +93,21 @@
   <symbol id="i-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/>
   </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>
+  </symbol>
 </svg>
 
 <div class="app">
@@ -145,7 +160,7 @@
 
     <div class="saved-cases-section" id="savedCasesSection">
       <div class="saved-cases-head">
-        <span class="saved-cases-title" data-i18n="recentCases">Recent Cases</span>
+        <span class="saved-cases-title" data-i18n="savedCases">Saved cases</span>
       </div>
       <ul id="savedCasesList" class="saved-cases-list">
         <li class="saved-case-empty muted">No saved cases yet</li>
@@ -153,7 +168,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <button type="button" class="theme-toggle-btn" id="themeToggleBtn">🌙 Dark Mode</button>
+      <button type="button" class="theme-toggle-btn" id="themeToggleBtn"><svg class="icon icon-sm"><use href="#i-moon"/></svg><span class="theme-label" data-i18n="darkMode">Dark Mode</span></button>
       <div class="health" id="healthStatus" title="Backend /api/health">
         <span class="health-dot" id="healthDot"></span>
         <span id="healthText" data-i18n="healthChecking">Checking service…</span>
@@ -247,7 +262,7 @@
           <button class="demo-card" data-scenario="classification">
             <svg class="icon"><use href="#i-flask"/></svg>
             <span class="demo-title" data-i18n="demo3">Formulation Classification</span>
-            <span class="demo-sub" data-i18n="demo3sub">Guided M2 questionnaire — food vs medicine</span>
+            <span class="demo-sub" data-i18n="demo3sub">Guided M2 questionnaire: food vs medicine</span>
           </button>
           <button class="demo-card" data-scenario="gi">
             <svg class="icon"><use href="#i-file"/></svg>
@@ -282,14 +297,14 @@
           <svg class="icon"><use href="#i-send"/></svg>
         </button>
       </form>
-      <p class="composer-hint" data-i18n="composerHint">Information only — not legal advice. Answers cite their sources; insufficient evidence is declined, not guessed.</p>
+      <p class="composer-hint" data-i18n="composerHint">Information only, not legal advice. Answers cite their sources; insufficient evidence is declined, not guessed.</p>
     </section>
 
     <!-- ──────────── CLASSIFIER VIEW ──────────── -->
     <section class="view view-classifier hidden" id="view-classifier">
       <div class="classifer-head">
         <h2 data-i18n="classifierTitle">Formulation Classifier</h2>
-        <p data-i18n="classifierIntro">Answer the guided questions below. The deterministic classifier sorts your product into a regulatory category — medicine, food (Ayurveda-Aahar), cosmetic and more — and maps the relevant regimes. Incomplete or contradictory answers safely yield <strong>Uncertain</strong> rather than a guess.</p>
+        <p data-i18n="classifierIntro">Answer the guided questions below. The deterministic classifier sorts your product into a regulatory category (medicine, food / Ayurveda-Aahar, cosmetic, and more) and maps the relevant regimes. Incomplete or contradictory answers safely yield <strong>Uncertain</strong> rather than a guess.</p>
       </div>
 
       <div class="classifier-grid">
@@ -331,9 +346,9 @@
             <div class="form-group">
               <label for="scrClassicalRef" class="field-label">Cited in Classical Ayurvedic Text?</label>
               <select id="scrClassicalRef" class="select">
-                <option value="no">No — Not in First Schedule texts</option>
-                <option value="yes">Yes — Referenced in Charaka / Sushruta / API</option>
-                <option value="unsure">Unsure — Needs TKDL verification</option>
+                <option value="no">No: Not in First Schedule texts</option>
+                <option value="yes">Yes: Referenced in Charaka / Sushruta / API</option>
+                <option value="unsure">Unsure: Needs TKDL verification</option>
               </select>
             </div>
 
@@ -417,7 +432,7 @@
             </svg>
           </div>
           <div class="gis-origin-tool">
-            <h4><svg class="icon icon-sm"><use href="#i-map"/></svg> BDA §10(4)(d) Jurisdiction &amp; SBB Checker</h4>
+            <h3><svg class="icon icon-sm"><use href="#i-map"/></svg> BDA §10(4)(d) Jurisdiction &amp; SBB Checker</h3>
             <div class="origin-input-row">
               <select id="gisStateSelect" class="select">
                 <option value="">-- Select Source State --</option>
@@ -436,7 +451,7 @@
 
         <div class="gis-sidebar-panel">
           <div id="gisDetailPanel"></div>
-          <h4 class="section-title">Verified Ayurveda GIs</h4>
+          <h3 class="section-title">Verified Ayurveda GIs</h3>
           <div id="gisRecordsList" class="gis-cards-scroll"></div>
         </div>
       </div>
@@ -523,27 +538,27 @@
     <section class="view view-static hidden" id="view-about">
       <div class="static-card">
         <h2 data-i18n="aboutTitle">About IP-SAKTI Sahayak</h2>
-        <p class="lead" data-i18n="aboutLead">A source-cited assistant for Ayurvedic intellectual property and regulatory guidance — across national and international regimes, in English and Hindi.</p>
+        <p class="lead" data-i18n="aboutLead">A source-cited assistant for Ayurvedic intellectual property and regulatory guidance across national and international regimes, in English and Hindi.</p>
         <p>IP-SAKTI Sahayak helps practitioners, AYUSH startups, MSMEs and researchers navigate the overlapping regimes that decide whether an Ayurvedic product can be protected and commercialised: patents, geographical indications, trademarks, the Biological Diversity Act's access-and-benefit-sharing duties, and the drug / food / cosmetic regulatory tracks.</p>
         <h3 data-i18n="aboutHow">What the system does</h3>
         <ul>
-          <li><strong>Formulation Classifier</strong> — a deterministic, rule-based questionnaire sorts a product into Classical, Proprietary, Phytopharmaceutical, Ayurveda-Aahar, Cosmetic, New Drug — or Uncertain, with a clarification round.</li>
-          <li><strong>India IP &amp; Regulatory guidance</strong> — grounded answers with citations from real Indian statutes and registries (Patents Act § 3(p), GI Act, D&amp;C Act, FSSAI Ayurveda-Aahara and more).</li>
-          <li><strong>ABS / Traditional Knowledge guidance</strong> — Biological Diversity Act and NBA routes for plant-based products, with a safe TKDL pointer (TKDL's contents are restricted; the assistant points, never quotes).</li>
-          <li><strong>International IP guidance</strong> — TRIPS, WIPO GRATK, and the filing systems kept strictly separate: PCT for patents, Madrid for trademarks, Hague for industrial designs.</li>
-          <li><strong>Central assistant</strong> — routes each question to the right specialist and assembles the final cited answer; when evidence is insufficient it abstains instead of guessing.</li>
+          <li><strong>Formulation Classifier</strong>: a deterministic, rule-based questionnaire sorts a product into Classical, Proprietary, Phytopharmaceutical, Ayurveda-Aahar, Cosmetic, New Drug, or Uncertain, with a clarification round.</li>
+          <li><strong>India IP &amp; Regulatory guidance</strong>: grounded answers with citations from real Indian statutes and registries (Patents Act § 3(p), GI Act, D&amp;C Act, FSSAI Ayurveda-Aahara and more).</li>
+          <li><strong>ABS / Traditional Knowledge guidance</strong>: Biological Diversity Act and NBA routes for plant-based products, with a safe TKDL pointer (TKDL's contents are restricted; the assistant points, never quotes).</li>
+          <li><strong>International IP guidance</strong>: TRIPS, WIPO GRATK, and the filing systems kept strictly separate: PCT for patents, Madrid for trademarks, Hague for industrial designs.</li>
+          <li><strong>Central assistant</strong>: routes each question to the right specialist and assembles the final cited answer; when evidence is insufficient it abstains instead of guessing.</li>
         </ul>
         <h3 data-i18n="aboutSafety">Safety principles</h3>
         <ul>
           <li>Never invents legal authority, citations, URLs, fees or deadlines.</li>
-          <li>India and International guidance are never conflated — the jurisdiction toggle is authoritative.</li>
+          <li>India and International guidance are never conflated; the jurisdiction toggle is authoritative.</li>
           <li>Every answer carries citations from curated authoritative sources (India Code, IP India, NBA, CDSCO, FSSAI, WIPO, WTO).</li>
-          <li>Insufficient evidence is declined openly — abstention is a normal outcome, not an error.</li>
+          <li>Insufficient evidence is declined openly; abstention is a normal outcome, not an error.</li>
           <li>Output is general information, <strong>not legal advice</strong>.</li>
         </ul>
         <h3 data-i18n="aboutBuild">How it is built</h3>
-        <p>A retrieval-augmented pipeline over a small curated corpus of real sources. Each specialist domain validates its own citations and confidence; a central assistant routes and assembles. Without a hosted-LLM key the system runs in a deterministic evidence-only mode — answers quote the retrieved provisions rather than inventing narrative.</p>
-        <p class="muted">Smart India Hackathon · Problem Statement SIH-26045 (Ministry of Ayush — All India Institute of Ayurveda) · Team CyberSapien.</p>
+        <p>A retrieval-augmented pipeline over a small curated corpus of real sources. Each specialist domain validates its own citations and confidence; a central assistant routes and assembles. Without a hosted-LLM key the system runs in a deterministic evidence-only mode: answers quote the retrieved provisions rather than inventing narrative.</p>
+        <p class="muted">Smart India Hackathon · Problem Statement SIH-26045 (Ministry of Ayush, All India Institute of Ayurveda) · Team CyberSapien.</p>
       </div>
     </section>
 
@@ -553,23 +568,23 @@
         <h2 data-i18n="helpTitle">Help</h2>
 
         <h3 data-i18n="helpAsk">Asking a question</h3>
-        <p><span data-i18n="helpAskBody">Pick a jurisdiction and language in the top bar, then ask in plain language — or start from a Quick demo scenario card. Follow-up questions work: keep them short and the assistant resolves them against the previous turn.</span></p>
+        <p><span data-i18n="helpAskBody">Pick a jurisdiction and language in the top bar, then ask in plain language, or start from a Quick demo scenario card. Follow-up questions work: keep them short and the assistant resolves them against the previous turn.</span></p>
 
         <h3 data-i18n="helpJurisdiction">Jurisdiction</h3>
-        <p><strong>India</strong> <span data-i18n="helpIndia">answers Indian law: Patents Act, GI Act, Trade Marks, D&amp;C Act, FSSAI, Biological Diversity Act.</span> <strong>International</strong> <span data-i18n="helpIntl">answers treaties and routes: TRIPS, WIPO GRATK, PCT, Madrid, Hague. The two answer-sets are never conflated — the toggle is authoritative.</span></p>
+        <p><strong>India</strong> <span data-i18n="helpIndia">answers Indian law: Patents Act, GI Act, Trade Marks, D&amp;C Act, FSSAI, Biological Diversity Act.</span> <strong>International</strong> <span data-i18n="helpIntl">answers treaties and routes: TRIPS, WIPO GRATK, PCT, Madrid, Hague. The two answer-sets are never conflated; the toggle is authoritative.</span></p>
         <p><span data-i18n="helpMap">System reminder:</span> PCT → patents · Madrid → trademarks · Hague → industrial designs.</p>
 
         <h3 data-i18n="helpConfidence">Confidence &amp; abstention</h3>
-        <p><span data-i18n="helpConfBody">Every answer carries a confidence level (HIGH / MEDIUM / LOW) computed from evidence strength. When the curated corpus cannot support an answer, the assistant declines openly — you will see an "insufficient verified evidence" state with the reason. That is a safety feature, not an error.</span></p>
+        <p><span data-i18n="helpConfBody">Every answer carries a confidence level (HIGH / MEDIUM / LOW) computed from evidence strength. When the curated corpus cannot support an answer, the assistant declines openly: you will see an "insufficient verified evidence" state with the reason. That is a safety feature, not an error.</span></p>
 
         <h3 data-i18n="helpClassifier">Formulation Classifier</h3>
-        <p><span data-i18n="helpClsBody">Open the Formulation Classifier and answer the guided questions (in English or Hindi). The classifier is deterministic — the same answers always produce the same category — and incomplete or contradictory answers yield Uncertain with a clarification prompt instead of a guess.</span></p>
+        <p><span data-i18n="helpClsBody">Open the Formulation Classifier and answer the guided questions (in English or Hindi). The classifier is deterministic (the same answers always produce the same category), and incomplete or contradictory answers yield Uncertain with a clarification prompt instead of a guess.</span></p>
 
         <h3 data-i18n="helpSources">Sources</h3>
-        <p><span data-i18n="helpSourcesBody">Citations link to official portals — India Code, IP India, the National Biodiversity Authority, CDSCO, FSSAI, WIPO and WTO. TKDL (tkdl.res.in) is referenced as a pointer: its detailed contents are available to patent offices, not the public.</span></p>
+        <p><span data-i18n="helpSourcesBody">Citations link to official portals: India Code, IP India, the National Biodiversity Authority, CDSCO, FSSAI, WIPO and WTO. TKDL (tkdl.res.in) is referenced as a pointer: its detailed contents are available to patent offices, not the public.</span></p>
 
         <h3 data-i18n="helpLimits">Limitations</h3>
-        <p><span data-i18n="helpLimitsBody">This system provides general information, not legal advice — verify with official sources or a qualified professional before acting. For complex edge-cases, use the "Escalate to Human Facilitator" button on any response card to connect with the AIIA-ICAINE IP facilitation desk.</span></p>
+        <p><span data-i18n="helpLimitsBody">This system provides general information, not legal advice; verify with official sources or a qualified professional before acting. For complex edge-cases, use the "Escalate to Human Facilitator" button on any response card to connect with the AIIA-ICAINE IP facilitation desk.</span></p>
       </div>
     </section>
   </main>
@@ -580,7 +595,7 @@
     <button type="button" class="btn-icon infopanel-close-btn" id="infopanelCloseBtn" aria-label="Close panel">&times;</button>
     <div class="panel-card" id="metaCard">
       <h3 class="panel-title"><svg class="icon icon-sm"><use href="#i-gauge"/></svg><span data-i18n="responseMeta">Response</span></h3>
-      <div class="meta-empty muted" data-i18n="noResponseYet">No response yet — ask a question to see confidence, status and routing details.</div>
+      <div class="meta-empty muted" data-i18n="noResponseYet">No response yet: ask a question to see confidence, status and routing details.</div>
       <dl class="meta-list hidden" id="metaList"></dl>
     </div>
 

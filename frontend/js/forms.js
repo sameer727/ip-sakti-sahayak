@@ -276,9 +276,9 @@ const FormsHub = (() => {
             <h3>Filing Bundle Estimator &amp; Document Checklist</h3>
           </div>
           <div class="bundle-cat-switch" role="group" aria-label="Applicant category">
-            <button type="button" class="seg ${applicantType === "natural_person_startup" ? "active" : ""}" data-cat="natural_person_startup">Startup / MSME</button>
-            <button type="button" class="seg ${applicantType === "small_entity" ? "active" : ""}" data-cat="small_entity">Small Entity</button>
-            <button type="button" class="seg ${applicantType === "others_large_entity" ? "active" : ""}" data-cat="others_large_entity">Large Entity</button>
+            <button type="button" class="seg ${applicantType === "natural_person_startup" ? "active" : ""}" data-cat="natural_person_startup" aria-pressed="${applicantType === "natural_person_startup" ? "true" : "false"}">Startup / MSME</button>
+            <button type="button" class="seg ${applicantType === "small_entity" ? "active" : ""}" data-cat="small_entity" aria-pressed="${applicantType === "small_entity" ? "true" : "false"}">Small Entity</button>
+            <button type="button" class="seg ${applicantType === "others_large_entity" ? "active" : ""}" data-cat="others_large_entity" aria-pressed="${applicantType === "others_large_entity" ? "true" : "false"}">Large Entity</button>
           </div>
         </div>
 
@@ -286,11 +286,11 @@ const FormsHub = (() => {
           <span class="bundle-row-label">Preset Filing Bundles:</span>
           <div class="bundle-presets">
             ${bundles.map((b) => `
-              <button type="button" class="bundle-preset-btn ${activeBundleId === b.id ? "active" : ""}" data-bundle-id="${esc(b.id)}" title="${esc(b.description)}">
+              <button type="button" class="bundle-preset-btn ${activeBundleId === b.id ? "active" : ""}" data-bundle-id="${esc(b.id)}" title="${esc(b.description)}" aria-pressed="${activeBundleId === b.id ? "true" : "false"}">
                 ${esc(b.name)}
               </button>
             `).join("")}
-            <button type="button" class="btn-ghost btn-small" id="bundleClearBtn">Clear Selection</button>
+            <button type="button" class="btn-ghost btn-small" id="bundleClearBtn" aria-label="Clear selected filing forms">Clear Selection</button>
           </div>
         </div>
 
@@ -319,9 +319,9 @@ const FormsHub = (() => {
             <div class="checklist-head">
               <div>
                 <strong>Document Readiness Checklist</strong>
-                <span class="checklist-count">${completedCount} / ${totalDocs} ready (${pct}%)</span>
+                <span class="checklist-count" aria-live="polite" style="font-variant-numeric: tabular-nums;"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"/></svg><span>${completedCount} / ${totalDocs} ready (${pct}%)</span></span>
               </div>
-              ${totalDocs > 0 ? `<button type="button" class="btn-ghost btn-small" id="checklistResetBtn">Reset Checks</button>` : ""}
+              ${totalDocs > 0 ? `<button type="button" class="btn-ghost btn-small" id="checklistResetBtn" aria-label="Reset document readiness checklist">Reset Checks</button>` : ""}
             </div>
             <div class="checklist-progress"><div class="checklist-progress-fill" style="width:${pct}%"></div></div>
             ${totalDocs === 0
@@ -330,7 +330,7 @@ const FormsHub = (() => {
                   ${checklistItems.map((item) => `
                     <li class="checklist-item ${item.checked ? "checked" : ""}">
                       <label>
-                        <input type="checkbox" class="checklist-cb" data-check-key="${esc(item.key)}" ${item.checked ? "checked" : ""}>
+                        <input type="checkbox" class="checklist-cb" data-check-key="${esc(item.key)}" aria-label="${esc(item.formCode)}: ${esc(item.label)}" ${item.checked ? "checked" : ""}>
                         <span class="checklist-form-tag">${esc(item.formCode)}</span>
                         <span class="checklist-text">${esc(item.label)}</span>
                       </label>
@@ -438,7 +438,7 @@ const FormsHub = (() => {
         <div class="card form-card animate-fade ${isSelected ? "selected" : ""}">
           <div class="form-card-top">
             <label class="form-select-wrap" title="Include in Fee &amp; Checklist Calculator">
-              <input type="checkbox" class="form-select-cb" data-form-id="${esc(f.id)}" ${isSelected ? "checked" : ""}>
+              <input type="checkbox" class="form-select-cb" data-form-id="${esc(f.id)}" aria-label="Include ${esc(f.code)} in Fee &amp; Checklist Calculator" ${isSelected ? "checked" : ""}>
               <span class="badge badge-primary">${esc(f.regime)}</span>
             </label>
             <span class="form-code">${esc(f.code)}</span>
@@ -461,8 +461,8 @@ const FormsHub = (() => {
           </div>
 
           <div class="form-actions">
-            <a href="${esc(f.portal_url)}" target="_blank" rel="noopener noreferrer" class="btn-primary btn-small">
-              Open Official Filing Portal <svg class="icon icon-sm"><use href="#i-ext"/></svg>
+            <a href="${esc(f.portal_url)}" target="_blank" rel="noopener noreferrer" class="btn-primary btn-small" aria-label="Open Official Filing Portal for ${esc(f.code)} (opens in new tab)">
+              <span>Open Official Filing Portal</span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-ext"/></svg>
             </a>
           </div>
         </div>
@@ -515,8 +515,18 @@ const FormsHub = (() => {
 
   async function show() {
     loadChecklistState();
+    const grid = el("formsGrid");
+    if (!formsData && grid) {
+      grid.innerHTML = `<p class="muted" role="status" aria-live="polite"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"/></svg> <span>Loading statutory forms &amp; fee schedules…</span></p>`;
+    }
     await loadData();
     initControls();
+    if (!formsData) {
+      if (grid) {
+        grid.innerHTML = `<div class="error-banner" role="alert"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-alert"/></svg><span>Could not load statutory forms. Please try again.</span></div>`;
+      }
+      return;
+    }
     // Auto-select first preset bundle on first visit if nothing selected yet
     if (formsData && selectedFormIds.size === 0 && activeBundleId === null) {
       const bundles = getBundles();

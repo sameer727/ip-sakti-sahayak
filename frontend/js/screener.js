@@ -67,7 +67,7 @@ const Screener = (() => {
           <div class="cite-main">
             <div class="cite-name">${esc(name)}</div>
             ${sec || stype ? `<div class="cite-meta">${sec ? esc(sec) : ""}${sec && stype ? '<span class="sep">|</span>' : ""}${stype ? esc(stype) : ""}</div>` : ""}
-            ${url ? `<a class="cite-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url.replace(/^https?:\/\//, "").slice(0, 60))}${url.length > 67 ? "…" : ""} <svg class="icon"><use href="#i-ext"/></svg></a>` : ""}
+            ${url ? `<a class="cite-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url.replace(/^https?:\/\//, "").slice(0, 60))}${url.length > 67 ? "…" : ""} <svg class="icon" aria-hidden="true"><use href="#i-ext"/></svg></a>` : ""}
           </div>
         </div>
       `;
@@ -75,7 +75,7 @@ const Screener = (() => {
 
     return `
       <div class="screener-section">
-        <h4><svg class="icon icon-sm"><use href="#i-file"/></svg> Statutory &amp; Case Law Citations</h4>
+        <h4><svg class="icon icon-sm" aria-hidden="true"><use href="#i-file"/></svg><span>Statutory &amp; Case Law Citations</span></h4>
         <div class="cite-list">${items}</div>
       </div>
     `;
@@ -226,7 +226,7 @@ const Screener = (() => {
 
         <div class="screener-alerts">
           <div class="screener-alert alert-tkdl">
-            <svg class="icon icon-sm"><use href="#i-alert"/></svg>
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-alert"/></svg>
             <div>
               <strong>TKDL Prior-Art Overlap Alert</strong>
               <p>${esc(typeof tkdlAlert === "object" ? (tkdlAlert.message || tkdlAlert.note || JSON.stringify(tkdlAlert)) : tkdlAlert)}</p>
@@ -235,7 +235,7 @@ const Screener = (() => {
 
           ${nbaAlert ? `
             <div class="screener-alert alert-abs">
-              <svg class="icon icon-sm"><use href="#i-leaf"/></svg>
+              <svg class="icon icon-sm" aria-hidden="true"><use href="#i-leaf"/></svg>
               <div>
                 <strong>NBA / Biological Diversity Act ABS Alert</strong>
                 <p>${esc(typeof nbaAlert === "object" ? (nbaAlert.message || nbaAlert.note || JSON.stringify(nbaAlert)) : nbaAlert)}</p>
@@ -246,7 +246,7 @@ const Screener = (() => {
 
         ${bars.length ? `
           <div class="screener-section">
-            <h4><svg class="icon icon-sm"><use href="#i-scale"/></svg> Applicable Statutory Bars</h4>
+            <h4><svg class="icon icon-sm" aria-hidden="true"><use href="#i-scale"/></svg><span>Applicable Statutory Bars</span></h4>
             <ul class="screener-bars-list">
               ${bars.map((b) => {
                 if (typeof b === "string") return `<li>${esc(b)}</li>`;
@@ -260,7 +260,7 @@ const Screener = (() => {
 
         ${steps.length ? `
           <div class="screener-section">
-            <h4><svg class="icon icon-sm"><use href="#i-check"/></svg> Actionable Next Steps</h4>
+            <h4><svg class="icon icon-sm" aria-hidden="true"><use href="#i-check"/></svg><span>Actionable Next Steps</span></h4>
             <ol class="screener-steps">
               ${steps.map((s) => `<li>${esc(s)}</li>`).join("")}
             </ol>
@@ -270,11 +270,11 @@ const Screener = (() => {
         ${renderCitations(citations)}
 
         <div class="screener-footer-actions">
-          <button type="button" class="btn-primary btn-small" id="scrExportReportBtn">
-            <svg class="icon icon-sm"><use href="#i-document"/></svg> Export Pre-Screen Report
+          <button type="button" class="btn-primary btn-small" id="scrExportReportBtn" aria-label="Export Pre-Screen Report">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg><span>Export Pre-Screen Report</span>
           </button>
           ${typeof EscalationModal !== "undefined" ? `
-            <button type="button" class="btn-ghost btn-small btn-escalate" id="scrEscalateBtn">
+            <button type="button" class="btn-ghost btn-small btn-escalate" id="scrEscalateBtn" aria-label="Escalate to AIIA-ICAINE Facilitator">
               Escalate to AIIA-ICAINE Facilitator
             </button>
           ` : ""}
@@ -304,7 +304,7 @@ const Screener = (() => {
     lastPayload = null;
     box.innerHTML = `
       <div class="screener-empty">
-        <svg class="icon icon-xl"><use href="#i-shield-check"/></svg>
+        <svg class="icon icon-xl" aria-hidden="true"><use href="#i-shield-check"/></svg>
         <h3>Ready to Screen</h3>
         <p class="muted">Enter your formulation ingredients, classical reference status, extraction process, and novelty claim to assess §3(p) risk, TKDL overlap, and NBA ABS duties.</p>
       </div>
@@ -344,12 +344,16 @@ const Screener = (() => {
 
       const submitBtn = el("scrSubmitBtn");
       const resultBox = el("screenerResult");
+      const origSubmitHtml = submitBtn ? submitBtn.innerHTML : "";
       if (submitBtn) {
+        const width = submitBtn.getBoundingClientRect().width;
+        if (width > 0) submitBtn.style.minWidth = `${Math.ceil(width)}px`;
         submitBtn.disabled = true;
-        submitBtn.textContent = "Screening…";
+        submitBtn.setAttribute("aria-busy", "true");
+        submitBtn.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#i-clock"/></svg><span>Screening…</span>`;
       }
       if (resultBox) {
-        resultBox.innerHTML = `<p class="muted"><span class="typing"><i></i><i></i><i></i></span> Evaluating §3(p), TKDL overlap &amp; NBA ABS rules…</p>`;
+        resultBox.innerHTML = `<p class="muted" role="status" aria-live="polite"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span> Evaluating §3(p), TKDL overlap &amp; NBA ABS rules…</p>`;
       }
 
       try {
@@ -358,8 +362,8 @@ const Screener = (() => {
       } catch (err) {
         if (resultBox) {
           resultBox.innerHTML = `
-            <div class="error-banner">
-              <svg class="icon"><use href="#i-alert"/></svg>
+            <div class="error-banner" role="alert">
+              <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
               <span>Could not complete §3(p) pre-screen: ${esc(err.message)}</span>
             </div>
           `;
@@ -367,7 +371,9 @@ const Screener = (() => {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = "Run §3(p) Pre-Screen";
+          submitBtn.removeAttribute("aria-busy");
+          submitBtn.innerHTML = origSubmitHtml || "Run §3(p) Pre-Screen";
+          submitBtn.style.minWidth = "";
         }
       }
     });

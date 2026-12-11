@@ -21,9 +21,18 @@ logger = logging.getLogger("ipsakti.bhashini")
 
 BHASHINI_PIPELINE_URL = "https://meity-auth.ulcacontrib.org/ulca/apis/v0/model/getModelsPipeline"
 DEFAULT_PIPELINE_ID = "64392f96daac500b55c543cd"
+BHASHINI_BATCH_SIZE = 25
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 I18N_CACHE_DIR = DATA_DIR / "i18n_cache"
+
+
+def normalize_language_code(lang: Optional[str]) -> str:
+    """Normalize a Bhashini/ISO language code (trim, lowercase, map 'kok' -> 'gom')."""
+    if lang is None:
+        return ""
+    code = str(lang).strip().lower()
+    return "gom" if code == "kok" else code
 
 # Standard Bhashini / ISO language code mapping with native script names
 # Supporting all 22 official Indian languages (Eighth Schedule of Constitution of India) + English
@@ -435,35 +444,27 @@ class BhashiniClient:
         if not text or not text.strip():
             return text
 
-        if source_lang.lower() == target_lang.lower():
+        src = normalize_language_code(source_lang) or "en"
+        tgt = normalize_language_code(target_lang) or "hi"
+
+        if src == tgt:
             return text
 
         if not self.is_configured:
             logger.warning("Bhashini not configured; returning original text.")
             return text
 
-        results = self.translate_batch([text], source_lang=source_lang, target_lang=target_lang)
+        results = self.translate_batch([text], source_lang=src, target_lang=tgt)
         return results[0] if results else text
 
-    def translate_batch(
+    def _translate_chunk(
         self,
         texts: List[str],
-        source_lang: str = "en",
-        target_lang: str = "hi",
+        source_lang: str,
+        target_lang: str,
+        pipeline: Dict[str, Any],
     ) -> List[str]:
-        """Translate a batch of strings using Bhashini NMT inference."""
-        if not texts:
-            return []
-
-        if source_lang.lower() == target_lang.lower() or not self.is_configured:
-            return texts
-
-        try:
-            pipeline = self.resolve_pipeline(source_lang, target_lang)
-        except Exception as exc:
-            logger.error(f"Failed to resolve Bhashini pipeline: {exc}")
-            return texts
-
+        """Send a single <=25-item inference chunk to Bhashini NMT."""
         infer_payload = {
             "pipelineTasks": [
                 {
@@ -518,6 +519,44 @@ class BhashiniClient:
             return outputs
         return texts
 
+    def translate_batch(
+        self,
+        texts: List[str],
+        source_lang: str = "en",
+        target_lang: str = "hi",
+    ) -> List[str]:
+        """Translate a batch of strings using Bhashini NMT inference, chunking >25 items."""
+        if not texts:
+            return []
+
+        src = normalize_language_code(source_lang) or "en"
+        tgt = normalize_language_code(target_lang) or "hi"
+
+        if src == tgt or not self.is_configured:
+            return list(texts)
+
+        results = list(texts)
+        non_empty = [
+            (idx, t) for idx, t in enumerate(texts) if isinstance(t, str) and t.strip()
+        ]
+        if not non_empty:
+            return results
+
+        try:
+            pipeline = self.resolve_pipeline(src, tgt)
+        except Exception as exc:
+            logger.error(f"Failed to resolve Bhashini pipeline: {exc}")
+            return results
+
+        for i in range(0, len(non_empty), BHASHINI_BATCH_SIZE):
+            chunk = non_empty[i : i + BHASHINI_BATCH_SIZE]
+            chunk_texts = [t for _, t in chunk]
+            translated_chunk = self._translate_chunk(chunk_texts, src, tgt, pipeline)
+            for (orig_idx, _), translated in zip(chunk, translated_chunk):
+                results[orig_idx] = translated
+
+        return results
+
 
 _CLIENT_INSTANCE: Optional[BhashiniClient] = None
 
@@ -549,9 +588,7 @@ def get_ui_bundle(
       in batches, saves to `src/ipsakti/core/data/i18n_cache/{target_lang}.json`, and returns
       the translated dictionary.
     """
-    lang = (target_lang or "en").strip().lower()
-    if lang == "kok":
-        lang = "gom"
+    lang = normalize_language_code(target_lang) or "en"
 
     if lang == "en":
         return dict(UI_BUNDLE_EN)
@@ -574,16 +611,9 @@ def get_ui_bundle(
     keys = list(UI_BUNDLE_EN.keys())
     values = [UI_BUNDLE_EN[k] for k in keys]
 
-    batch_size = 25
-    translated_values: List[str] = []
-
-    for i in range(0, len(values), batch_size):
-        batch = values[i : i + batch_size]
-        translated_batch = client.translate_batch(batch, source_lang="en", target_lang=lang)
-        if len(translated_batch) == len(batch):
-            translated_values.extend(translated_batch)
-        else:
-            translated_values.extend(batch)
+    translated_values = client.translate_batch(values, source_lang="en", target_lang=lang)
+    if len(translated_values) != len(values):
+        translated_values = values
 
     bundle = dict(zip(keys, translated_values))
 

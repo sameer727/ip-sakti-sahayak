@@ -1197,6 +1197,13 @@ const I18N = (() => {
     }
   } catch (e) {}
 
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.setAttribute(
+      "data-script-dir",
+      ["ur", "sd", "ks"].includes(current) ? "rtl" : "ltr"
+    );
+  }
+
   function t(key) {
     if (labels[current] && labels[current][key] !== undefined) {
       return labels[current][key];
@@ -1276,6 +1283,10 @@ const I18N = (() => {
     } catch (e) {}
 
     document.documentElement.lang = current;
+    document.documentElement.setAttribute(
+      "data-script-dir",
+      ["ur", "sd", "ks"].includes(current) ? "rtl" : "ltr"
+    );
 
     // 1. Update all [data-i18n] text elements, preserving SVG icons if present
     document.querySelectorAll("[data-i18n]").forEach((element) => {

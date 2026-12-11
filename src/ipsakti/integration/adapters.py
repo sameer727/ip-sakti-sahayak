@@ -563,10 +563,10 @@ def _attach_frontend(app) -> None:
 
     @app.post("/api/bhashini/translate", include_in_schema=True)
     def bhashini_translate(payload: dict) -> dict:
-        from ipsakti.core.bhashini import get_bhashini_client
+        from ipsakti.core.bhashini import get_bhashini_client, normalize_language_code
         text = payload.get("text", "")
-        source_lang = payload.get("source_language", "en")
-        target_lang = payload.get("target_language", "hi")
+        source_lang = normalize_language_code(payload.get("source_language") or "en") or "en"
+        target_lang = normalize_language_code(payload.get("target_language") or "hi") or "hi"
         client = get_bhashini_client()
         translated = client.translate(text, source_lang=source_lang, target_lang=target_lang)
         return {
@@ -580,15 +580,21 @@ def _attach_frontend(app) -> None:
 
     @app.post("/api/bhashini/translate-batch", include_in_schema=True)
     def bhashini_translate_batch(payload: dict) -> dict:
-        from ipsakti.core.bhashini import get_bhashini_client
+        from fastapi import HTTPException
+        from ipsakti.core.bhashini import get_bhashini_client, normalize_language_code
         raw_texts = payload.get("texts") or []
         if not isinstance(raw_texts, list):
             raw_texts = [raw_texts]
+        if len(raw_texts) > 100:
+            raise HTTPException(
+                status_code=400,
+                detail="Batch translation is limited to at most 100 texts per request.",
+            )
         texts = [str(t) for t in raw_texts]
         source_lang = (payload.get("source_language") or "en").strip()
         target_lang = (payload.get("target_language") or "hi").strip()
-        norm_source = "gom" if source_lang.lower() == "kok" else source_lang.lower()
-        norm_target = "gom" if target_lang.lower() == "kok" else target_lang.lower()
+        norm_source = normalize_language_code(source_lang) or "en"
+        norm_target = normalize_language_code(target_lang) or "hi"
 
         if not texts or norm_source == norm_target:
             translations = list(texts)
