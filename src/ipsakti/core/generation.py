@@ -143,6 +143,7 @@ def _post_json(url: str, payload: dict, api_key: str, timeout_secs: float) -> di
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
+            "Expect": "",  # Disable Expect: 100-continue for simple test servers
         },
         method="POST",
     )

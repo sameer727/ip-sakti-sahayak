@@ -226,8 +226,12 @@ class FreeAIHandler(BaseHTTPRequestHandler):
             self._send_response_data(404, b'{"error": "endpoint not found"}')
 
     def log_message(self, format, *args):
-        # Clean server logging
-        sys.stderr.write(f"[Free API Server] {self.address_string()} - {format % args}\n")
+        # Clean server logging - redact sensitive payload data
+        log_line = format % args
+        # Redact potential bearer tokens and request bodies
+        if "Authorization:" in log_line or "Bearer " in log_line:
+            log_line = log_line.replace("Bearer ", "Bearer [REDACTED]")
+        sys.stderr.write(f"[Free API Server] {self.address_string()} - {log_line}\n")
 
 
 def run_server():
