@@ -62,15 +62,20 @@ const EscalationModal = (() => {
         el("escFormContainer").classList.add("hidden");
         const successBox = el("escSuccessContainer");
         successBox.classList.remove("hidden");
+        const esc = (s) => {
+          const d = document.createElement("div");
+          d.textContent = s == null ? "" : String(s);
+          return d.innerHTML;
+        };
         successBox.innerHTML = `
           <div class="ticket-card animate-fade">
             <div class="ticket-header">
               <svg class="icon icon-lg text-success"><use href="#i-check"/></svg>
               <h3>Escalation Request Lodged</h3>
-              <span class="ticket-id">${ticket.ticket_id}</span>
+              <span class="ticket-id">${esc(ticket.ticket_id)}</span>
             </div>
-            <p>Your case has been forwarded to the <strong>${ticket.assigned_desk}</strong>.</p>
-            <p>An empanelled AYUSH IP facilitator will contact you at <strong>${ticket.user_email}</strong> within <strong>${ticket.expected_response_hours} hours</strong>.</p>
+            <p>Your case has been forwarded to the <strong>${esc(ticket.assigned_desk)}</strong>.</p>
+            <p>An empanelled AYUSH IP facilitator will contact you at <strong>${esc(ticket.user_email)}</strong> within <strong>${esc(ticket.expected_response_hours)} hours</strong>.</p>
             <div class="ticket-foot">
               <button type="button" class="btn-primary" onclick="EscalationModal.close()">Done</button>
             </div>

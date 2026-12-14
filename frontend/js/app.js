@@ -155,7 +155,7 @@ const App = (() => {
         };
       }
     } catch (e) {
-      container.innerHTML = `<p class="status-error">Error loading audit trail: ${e.message}</p>`;
+      container.innerHTML = `<p class="status-error">Error loading audit trail: ${esc(e.message)}</p>`;
     }
   }
 
