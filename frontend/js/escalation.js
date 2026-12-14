@@ -82,7 +82,17 @@ const EscalationModal = (() => {
           </div>
         `;
       } catch (err) {
-        alert("Failed to submit escalation request. Please verify network and try again.");
+        const formBox = el("escFormContainer");
+        if (formBox) {
+          let errEl = formBox.querySelector(".esc-inline-error");
+          if (!errEl) {
+            errEl = document.createElement("div");
+            errEl.className = "error-banner esc-inline-error";
+            errEl.setAttribute("role", "alert");
+            formBox.prepend(errEl);
+          }
+          errEl.textContent = "Failed to submit escalation request. Please verify network and try again.";
+        }
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Submit Escalation";

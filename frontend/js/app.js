@@ -419,8 +419,15 @@ const App = (() => {
       if (!infopanel) return;
       infopanel.classList.toggle("drawer-open", open);
       if (infopanelBackdrop) infopanelBackdrop.classList.toggle("visible", open);
+      if (mobileInsightsBtn) mobileInsightsBtn.setAttribute("aria-expanded", String(open));
+      if (open && infopanelCloseBtn) {
+        infopanelCloseBtn.focus();
+      } else if (!open && mobileInsightsBtn) {
+        mobileInsightsBtn.focus();
+      }
     };
     if (mobileInsightsBtn) {
+      mobileInsightsBtn.setAttribute("aria-expanded", "false");
       mobileInsightsBtn.addEventListener("click", () => {
         const isOpen = infopanel && infopanel.classList.contains("drawer-open");
         setInsightsDrawer(!isOpen);
@@ -432,6 +439,11 @@ const App = (() => {
     if (infopanelBackdrop) {
       infopanelBackdrop.addEventListener("click", () => setInsightsDrawer(false));
     }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && infopanel && infopanel.classList.contains("drawer-open")) {
+        setInsightsDrawer(false);
+      }
+    });
 
     el("jurisdictionToggle").addEventListener("click", (event) => {
       const button = event.target.closest(".seg");

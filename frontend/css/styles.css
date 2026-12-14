@@ -97,6 +97,26 @@
 *::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 ::selection { background: var(--green-soft); color: var(--green-950); }
 html, body { margin: 0; padding: 0; }
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 200;
+  padding: 8px 14px;
+  background: var(--green-950);
+  color: #ffffff;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-lift);
+  transition: top 150ms var(--ease-out);
+}
+.skip-link:focus {
+  top: 12px;
+  outline: 2px solid var(--green-600);
+  outline-offset: 2px;
+}
 .visually-hidden {
   position: absolute; width: 1px; height: 1px;
   margin: -1px; padding: 0; overflow: hidden;
@@ -503,7 +523,7 @@ select.select-indic {
   display: grid; place-items: center;
   background: var(--surface); border: 1px solid var(--green-line);
   border-radius: 6px;
-  font-size: 11px; font-weight: 700; color: var(--green-700);
+  font-size: 12px; font-weight: 700; color: var(--green-700);
 }
 .cite-main { min-width: 0; }
 .cite-name { font-weight: 620; color: var(--ink); }
@@ -782,7 +802,7 @@ select.select-indic {
 
 .badge {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   padding: 3px 8px;
   border-radius: 6px;
@@ -1026,7 +1046,7 @@ select.select-indic {
   fill: #dc2626;
 }
 .gis-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   fill: var(--ink);
   text-shadow: 0 1px 2px var(--surface);
@@ -1070,7 +1090,7 @@ select.select-indic {
   margin-bottom: 4px;
 }
 .gis-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--green-900);
   background: var(--green-soft);
@@ -1149,7 +1169,7 @@ select.select-indic {
 .rs-label {
   font-weight: 600;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .highlight {
   color: var(--green-900);
@@ -1166,7 +1186,7 @@ select.select-indic {
 }
 .coords-region {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .origin-checker-card {
   background: var(--surface);
@@ -1417,7 +1437,7 @@ select.select-indic {
 }
 .fee-label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .fee-val {
@@ -1511,14 +1531,14 @@ select.select-indic {
 }
 .audit-hash {
   font-family: monospace;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   background: var(--surface-sub);
   padding: 2px 6px;
   border-radius: 4px;
 }
 .audit-routed {
-  font-size: 11px;
+  font-size: 12px;
   background: var(--green-soft);
   color: var(--green-900);
   padding: 2px 6px;
@@ -1709,7 +1729,7 @@ select.select-indic {
   background: var(--green-soft);
   color: var(--green-900);
   border: 1px solid var(--green-line);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -1775,7 +1795,7 @@ body.sidebar-collapsed .nav-item {
 .app.sidebar-collapsed .theme-toggle-btn,
 body.sidebar-collapsed .theme-toggle-btn {
   padding: 7px 8px;
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -1843,7 +1863,7 @@ body.sidebar-collapsed .theme-toggle-btn {
   flex: 1;
 }
 .saved-case-item .saved-case-meta {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   flex: none;
 }
@@ -2134,7 +2154,7 @@ body.sidebar-collapsed .theme-toggle-btn {
   border-bottom: 1px solid var(--line-soft);
 }
 .screener-kicker {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -2202,7 +2222,7 @@ body.sidebar-collapsed .theme-toggle-btn {
   border-color: var(--info-line);
 }
 .metric-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.4px;
@@ -2587,7 +2607,7 @@ body.sidebar-collapsed .theme-toggle-btn {
 .checklist-form-tag {
   flex: none;
   font-family: monospace;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--green-soft);
   color: var(--green-900);
@@ -2657,6 +2677,7 @@ body.sidebar-collapsed .theme-toggle-btn {
     bottom: 0;
     width: min(350px, 90vw);
     height: 100vh;
+    height: 100dvh;
     z-index: 90;
     box-shadow: var(--shadow-lift);
     transform: translateX(105%);
@@ -2694,9 +2715,13 @@ body.sidebar-collapsed .theme-toggle-btn {
     padding: 12px 14px;
     gap: 10px;
   }
-  .sidebar-collapse-btn,
-  #savedCasesSection {
+  .sidebar-collapse-btn {
     display: none;
+  }
+  #savedCasesSection {
+    max-height: 130px;
+    overflow-y: auto;
+    padding-top: 6px;
   }
   .sidebar .nav {
     flex-direction: row;
@@ -2724,6 +2749,7 @@ body.sidebar-collapsed .theme-toggle-btn {
   .main {
     padding: 0 14px;
     min-height: calc(100vh - 120px);
+    min-height: calc(100dvh - 120px);
   }
   .topbar {
     position: static;
