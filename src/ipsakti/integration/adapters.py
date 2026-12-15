@@ -486,9 +486,14 @@ def _attach_frontend(app) -> None:
     Adds one read-only adapter endpoint — GET /api/classify/questions — that
     exposes Member 2's own public get_questions() (M2's README: "render the
     guided UI from get_questions(), never from hardcoded text"), and mounts
-    the static frontend at "/". The /api routes are registered before the
-    mount, so they take precedence; no CORS setup is needed because the UI
-    is same-origin. M1–M5 logic is untouched.
+    the static frontend at "/". Because ipsakti.core.api already mounted the
+    frontend at import time (a catch-all Mount at "/"), the adapter routes
+    registered here would otherwise be shadowed by it: Starlette matches
+    routes in registration order, so every request to these /api paths hit
+    the mount and returned 404. After registering the routes we therefore
+    reorder app.router.routes so all Mount instances come last (stable sort:
+    API route order is preserved). No CORS setup is needed because the UI is
+    same-origin. M1–M5 logic is untouched.
     """
     from fastapi.staticfiles import StaticFiles
 
@@ -544,10 +549,12 @@ def _attach_frontend(app) -> None:
     @app.get("/api/audit-trail", include_in_schema=True)
     def audit_trail(limit: int = 50) -> dict:
         from . import enhanced_features
+        integrity = enhanced_features.verify_audit_integrity()
         return {
             "logs": enhanced_features.get_audit_trail(limit=limit),
             "dpdp_aligned": True,
             "retention_policy": "36-month queryable tamper-evident log",
+            "chain_integrity": integrity,
         }
 
     @app.get("/api/bhashini/languages", include_in_schema=True)
@@ -636,6 +643,13 @@ def _attach_frontend(app) -> None:
     if frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True),
                   name="frontend")
+
+    # Keep the catch-all static mount(s) last so every /api route registered
+    # above (and in ipsakti.core.api) is reachable. Stable sort preserves the
+    # relative order of non-mount routes.
+    app.router.routes.sort(
+        key=lambda r: 1 if type(r).__name__ == "Mount" else 0
+    )
 
 
 # uvicorn target:  python -m uvicorn integration.app:app --port 8000
