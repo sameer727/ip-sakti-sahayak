@@ -613,17 +613,40 @@ _AUDIT_LOGS: List[Dict[str, Any]] = []
 # Tamper-evident persistent audit storage (DPDP Act 2023 §6/§8 posture)
 #
 # Each record carries prev_hash + record_hash forming a hash chain: altering
-# or removing any persisted record breaks every hash after it, which
+# any persisted record breaks every hash after it, which
 # verify_audit_integrity() detects. Records are appended to a JSONL file
 # (default <repo>/.data/audit_log.jsonl; override with IPSAKTI_AUDIT_FILE,
 # disable persistence with IPSAKTI_AUDIT_PERSIST=0) so the trail survives
 # process restarts instead of living only in memory.
+#
+# Retention (DPDP storage-limitation principle): records older than
+# IPSAKTI_AUDIT_RETENTION_DAYS (default 1096 ≈ 36 months) or beyond
+# IPSAKTI_AUDIT_MAX_RECORDS (default 50,000) are pruned from the file after
+# appends. Pruning the oldest records is legitimate chain evolution, not
+# tampering, so verify_audit_integrity() anchors on the first record still
+# present in the file and verifies every link from there.
 # ---------------------------------------------------------------------------
 
 _AUDIT_LOCK = threading.Lock()
 _AUDIT_PREV_HASH = "0" * 64
 _AUDIT_LOADED = False
 _AUDIT_MEM_CAP = 1000
+_AUDIT_GENESIS = "0" * 64
+
+
+def _audit_env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, str(default)) or default)
+    except ValueError:
+        return default
+
+
+def _audit_retention_days() -> int:
+    return _audit_env_int("IPSAKTI_AUDIT_RETENTION_DAYS", 1096)
+
+
+def _audit_max_records() -> int:
+    return _audit_env_int("IPSAKTI_AUDIT_MAX_RECORDS", 50000)
 
 
 def _audit_file_path() -> Optional[Path]:
@@ -678,6 +701,56 @@ def _audit_hash(record: Dict[str, Any]) -> str:
     ).hexdigest()
 
 
+def reset_audit_state_for_tests() -> None:
+    """Drop the loaded flag and in-memory chain so a test can point the audit
+    log at a different file via IPSAKTI_AUDIT_FILE. Not for production use."""
+    global _AUDIT_LOADED, _AUDIT_PREV_HASH
+    with _AUDIT_LOCK:
+        _AUDIT_LOADED = False
+        _AUDIT_PREV_HASH = _AUDIT_GENESIS
+        _AUDIT_LOGS.clear()
+
+
+def _audit_prune_locked(path: Path) -> None:
+    """Enforce retention: drop records older than the retention window or
+    beyond the max-records cap by rewriting the file without them. Called
+    after each append; cheap no-op while the file is inside both limits."""
+    try:
+        if not path.is_file():
+            return
+        retention_days = _audit_retention_days()
+        max_records = _audit_max_records()
+        with open(path, "r", encoding="utf-8") as f:
+            lines = [ln for ln in f.read().splitlines() if ln.strip()]
+        if len(lines) <= max_records and retention_days <= 0:
+            return
+        cutoff = None
+        if retention_days > 0:
+            cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=retention_days)
+        kept: List[str] = []
+        for ln in lines:
+            if cutoff is not None:
+                try:
+                    ts = datetime.datetime.fromisoformat(json.loads(ln).get("timestamp", ""))
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=datetime.timezone.utc)
+                    if ts < cutoff:
+                        continue
+                except (ValueError, TypeError, AttributeError):
+                    pass  # unparsable record: keep it rather than lose data
+            kept.append(ln)
+        # Storage cap: beyond the cap, keep the newest records.
+        if len(kept) > max_records:
+            kept = kept[-max_records:]
+        if len(kept) == len(lines):
+            return
+        tmp = path.with_suffix(".jsonl.tmp")
+        tmp.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass  # pruning is best-effort; never break the query that logged
+
+
 def log_audit_event(event: Dict[str, Any]) -> None:
     """Record a hash-chained audit event (DPDP Act 2023 Section 6 & 8).
 
@@ -706,6 +779,7 @@ def log_audit_event(event: Dict[str, Any]) -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with open(path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(event_record, ensure_ascii=False, default=str) + "\n")
+                _audit_prune_locked(path)
             except OSError:
                 pass
 
@@ -719,16 +793,22 @@ def get_audit_trail(limit: int = 50) -> List[Dict[str, Any]]:
 def verify_audit_integrity() -> Dict[str, Any]:
     """Re-verify the persisted hash chain from the audit file.
 
-    Returns {"ok", "checked", "file"}: ok is False when any record's
-    record_hash does not match its recomputed hash or its prev_hash does not
-    chain to the previous record — i.e. the log was altered or truncated."""
+    The anchor is the first record still present in the file: retention
+    pruning legitimately removes the oldest records, so their prev_hash
+    (pointing at now-absent ancestors) is not a tamper signal. From the
+    anchor onward every link must hold: each record's record_hash must match
+    its recomputed hash and its prev_hash must equal the previous record's
+    record_hash. Returns {"ok", "checked", "file"[, "error"]}."""
     with _AUDIT_LOCK:
         path = _audit_file_path()
         if not path:
             return {"ok": True, "checked": 0, "file": None}
-        prev = "0" * 64
+        prev: Optional[str] = None
         checked = 0
         try:
+            if not path.is_file():
+                # No persisted log yet — an empty trail is intact by definition.
+                return {"ok": True, "checked": 0, "file": str(path)}
             with open(path, "r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
@@ -738,9 +818,14 @@ def verify_audit_integrity() -> Dict[str, Any]:
                         record = json.loads(line)
                     except ValueError:
                         return {"ok": False, "checked": checked, "file": str(path)}
-                    if record.get("prev_hash") != prev or _audit_hash(record) != record.get("record_hash"):
+                    if prev is not None and (record.get("prev_hash") != prev
+                                             or _audit_hash(record) != record.get("record_hash")):
                         return {"ok": False, "checked": checked, "file": str(path)}
-                    prev = record["record_hash"]
+                    if prev is None:
+                        # First record: only its own hash must be self-consistent.
+                        if _audit_hash(record) != record.get("record_hash"):
+                            return {"ok": False, "checked": checked, "file": str(path)}
+                    prev = record.get("record_hash")
                     checked += 1
         except OSError as exc:
             return {"ok": False, "checked": checked, "file": str(path), "error": str(exc)}

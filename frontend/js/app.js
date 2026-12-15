@@ -116,6 +116,7 @@ const App = (() => {
           <div class="audit-stat"><span>Compliance:</span> <strong class="text-success">DPDP Act 2023 & MeitY AI Advisory Aligned</strong></div>
           <div class="audit-stat"><span>Data Sovereignty:</span> <strong>Processed on Indian Servers</strong></div>
           <div class="audit-stat"><span>Events Logged:</span> <strong>${logs.length}</strong></div>
+          <div class="audit-stat audit-privacy-note"><span>Your data:</span> saved cases & chat history stay in <strong>your browser only</strong> (localStorage) — they are never uploaded.</div>
           <button type="button" class="btn-primary btn-small" id="exportAuditBtn" aria-label="Export JSON Audit Trail"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-download"/></svg><span>Export JSON Audit Trail</span></button>
         </div>
         <div class="table-scroll">
