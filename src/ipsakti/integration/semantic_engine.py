@@ -14,10 +14,64 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
 
+from ipsakti.core.generation import INSUFFICIENT_MARKER
+
 from . import ml_dataset, ml_model
 
 # Regex to detect Devanagari script
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+# ---------------------------------------------------------------------------
+# Domain vocabulary gate (see understand_and_answer): a query must contain at
+# least one of these terms (word-boundary match, lowercase) for the semantic
+# engine to consider answering it. Everything else abstains cleanly.
+# ---------------------------------------------------------------------------
+_DOMAIN_TERMS = (
+    # IP law
+    "patent", "patents", "patentability", "ipr", "ip india", "trademark",
+    "trade mark", "geographical indication", "gi tag", "industrial design",
+    "design registration", "prior art", "novelty", "inventive step",
+    "invention", "inventor", "non-obviousness", "filing", "national phase",
+    "pct", "wipo", "madrid", "hague", "paris convention", "nagoya",
+    "gratk", "tkdl", "traditional knowledge", "benefit sharing", "abs",
+    "nba", "national biodiversity", "state biodiversity", "biodiversity board",
+    "biological diversity", "biopiracy", "bioprospecting", "prior informed consent",
+    "mutually agreed terms",
+    # Indian regulatory
+    "ayush", "fssai", "cdsco", "drugs and cosmetics", "drugs & cosmetics",
+    "asu", "ayurved", "ayush manufacturing", "first schedule", "state licensing",
+    "nutraceutical", "health supplement", "food supplement", "functional food",
+    "phytopharmaceutical", "clinical trial", "manufacturing license",
+    "ayurveda-aahar", "aahar", "asuh", "drug licence", "drug license",
+    "form 1", "form 2", "form 3", "form 4",
+    # Ayurveda & classical corpus
+    "ayurvedic", "ayurveda", "siddha", "unani", "formulation", "classical text",
+    "samhita", "charaka", "charak", "sushruta", "ashtanga", "bhavaprakasha",
+    "sharangdhara", "madhava", "bhaishajya", "sahastrayoga", "pramana",
+    "aptopadesha", "pratyaksha", "anumana", "yukti", "verbal testimony",
+    "rasayana", "vata", "pitta", "kapha", "dosha", "dravya", "herbal",
+    "herb", "medicinal plant", "bio resource", "biological resource",
+    "neem", "turmeric", "ashwagandha", "basmati", "haldi", "amla",
+)
+_DOMAIN_TERM_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(t) for t in _DOMAIN_TERMS) + r")\b"
+)
+
+# Devanagari equivalent for Hindi queries (word fragments, not full words —
+# Devanagari inflects heavily, so match on stems).
+_DOMAIN_TERMS_HI = re.compile(
+    "(?:\u0906\u092f\u0941\u0930\u094d\u0935\u0947\u0926"      # आयुर्वेद
+    "|\u092a\u094d\u0930\u092e\u093e\u0923"                    # प्रमाण
+    "|\u092a\u0947\u091f\u0947\u0902\u091f"                    # पेटेंट
+    "|\u092a\u0947\u091f\u0947\u0923\u094d\u091f"                # पेटेण्ट
+    "|\u091f\u094d\u0930\u0947\u0921\u092e\u093e\u0930\u094d\u0915"  # ट्रेडमार्क
+    "|\u092a\u093e\u0930\u0902\u092a\u0930\u093f\u0915"            # पारंपरिक
+    "|\u092c\u094c\u0926\u094d\u0927\u093f\u0915"                # बौद्धिक
+    "|\u0938\u0902\u092a\u0926\u093e"                          # संपदा
+    "|\u091c\u0948\u0935 \u0935\u093f\u0935\u093f\u0927\u0924\u093e"    # जैव विविधता
+    "|\u0914\u0937\u0927"                                  # औषधि
+    "|\u092b\u0949\u0930\u094d\u092e\u0942\u0932\u0947\u0936\u0928"  # फॉर्मूलेशन
+    "|\u0932\u093e\u0907\u0938\u0902\u0938)")                   # लाइसेंस
 
 
 def is_devanagari(text: str) -> bool:
@@ -73,7 +127,14 @@ def _call_generative_llm(
     jurisdiction: str = "India",
     timeout: float = 18.0,
 ) -> Optional[str]:
-    """Call live Generative LLM APIs with grounded canonical/statutory context."""
+    """Call the hosted LLM with grounded canonical/statutory context.
+
+    Uses the shared provider failover chain from ipsakti.core.config (primary
+    first, then backups) instead of a private provider list, so the semantic
+    engine follows exactly the same endpoints and ordering as the rest of the
+    platform — including FREEPI_API_KEY. Returns the answer text, or None when
+    no provider is reachable or the model declines (INSUFFICIENT_EVIDENCE).
+    """
     _load_env()
 
     evidence_lines = []
@@ -85,18 +146,22 @@ def _call_generative_llm(
     evidence_text = "\n\n".join(evidence_lines)
 
     is_hi = (language == "hi") or is_devanagari(query)
+    insufficient = INSUFFICIENT_MARKER
 
     if is_hi:
         system_prompt = (
             "आप IP-SAKTI Sahayak हैं — आयुर्वेद बौद्धिक संपदा (IPR), पारंपरिक ज्ञान (TKDL), "
             "और शास्त्रीय प्रमाण मीमांसा के आधिकारिक AI विशेषज्ञ।\n"
-            "दिए गए शास्त्रीय एवं वैधानिक साक्ष्यों और अपने बौद्धिक विवेक के आधार पर एक विस्तृत, प्रमाणिक और सटीक उत्तर देवनागरी लिपि में प्रदान करें। "
-            "आवश्यकतानुसार श्लोक, धाराएं (जैसे धारा 3(p), औषधि एवं प्रसाधन सामग्री अधिनियम प्रथम अनुसूची) उद्धृत करें।"
+            "दिए गए शास्त्रीय एवं वैधानिक साक्ष्यों और अपने बौद्धिक विवेक के आधार पर एक विस्तृत, प्रमाणित और सटीक उत्तर देवनागरी लिपि में प्रदान करें। "
+            "आवश्यकतानुसार श्लोक, धाराएं (जैसे धारा 3(p), औषधि एवं प्रसाधन सामग्री अधिनियम प्रथम अनुसूची) उद्धृत करें।\n"
+            "महत्वपूर्ण: यदि प्रश्न आयुर्वेदिक IP, पारंपरिक ज्ञान, या भारतीय नियामक विषयों से संबंधित नहीं है, "
+            f"या दिए गए साक्ष्य उत्तर देने के लिए पर्याप्त नहीं हैं, तब केवल {insufficient} लिखें। हर हाल न सोचें।"
         )
         user_prompt = (
             f"प्रश्न: {query}\n\n"
             f"सत्यापित साक्ष्य (Grounded Context):\n{evidence_text}\n\n"
-            "कृपया स्पष्ट शीर्षकों, तालिकाओं और बिंदुओं के साथ संपूर्ण आधिकारिक उत्तर दें।"
+            "कृपया स्पष्ट शीर्षकों और बिंदुओं के साथ संपूर्ण उत्तर दें। "
+            f"अन्यथा केवल {insufficient} लिखें।"
         )
     else:
         system_prompt = (
@@ -108,27 +173,53 @@ def _call_generative_llm(
             "Section 3(d) enhancement of efficacy, Drugs & Cosmetics Act, 1940 First Schedule authoritative texts, Biological Diversity Act, 2002 Access & Benefit Sharing).\n"
             "3. Whenever mentioning Sanskrit terms, provide clear English explanations in parentheses.\n"
             "4. Structure your response with clean Markdown headings (e.g. ### Overview, ### Legal & Statutory Framework, ### Key Requirements/Exceptions, ### Guidance for Innovators).\n"
-            "5. Ground your reasoning in authoritative sources and statutory provisions."
+            "5. Ground your reasoning in the authoritative sources and statutory provisions provided below.\n"
+            "6. SCOPE RULE (most important): If the user's question is NOT about Ayurvedic IP, traditional knowledge, ABS/biodiversity, "
+            f"or Indian/international IP-regulatory matters — or the provided evidence is insufficient to answer it — reply with exactly "
+            f"{insufficient} and nothing else. Never answer unrelated general-knowledge questions, never guess."
         )
         user_prompt = (
             f"User Question: {query}\n\n"
             f"Grounded Evidence & Statutory Baseline:\n{evidence_text}\n\n"
-            "Please provide a comprehensive, clear, and well-structured response in Markdown."
+            "If the question is in scope and the evidence suffices, provide a comprehensive, clear, well-structured response in Markdown. "
+            f"Otherwise reply with exactly {insufficient}."
         )
 
-    # 0. Experiential Labs API Gateway (gpt-5.6-luna)
-    configured_model = os.environ.get("LLM_MODEL", "").strip()
-    explabs_key = os.environ.get("EXPLABS_API_KEY", "").strip()
-    if configured_model == "gpt-5.6-luna" or (explabs_key and not configured_model):
-        if not explabs_key:
-            raise RuntimeError(
-                "EXPLABS_API_KEY is not set. Please create one under Settings -> API Keys and export it."
-            )
-        base_url = os.environ.get("LLM_BASE_URL", "").strip() or "https://api.experientiallabs.ai/v1"
-        endpoint = base_url.rstrip("/") + "/chat/completions"
+    providers: list = []
+    try:
+        from ipsakti.core.config import get_config
+        cfg = get_config()
+        providers = list(cfg.llm_providers or ())
+    except Exception:
+        providers = []
+    if not providers:
+        # Fallback for standalone scripts: resolve the primary from env exactly
+        # like ipsakti.core.config does.
+        try:
+            from ipsakti.core.config import LLMProvider
+            api_key = (
+                os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
+                or os.environ.get("GROQ_API_KEY") or os.environ.get("GEMINI_API_KEY")
+                or os.environ.get("OPENROUTER_API_KEY") or os.environ.get("FREEPI_API_KEY")
+                or ""
+            ).strip()
+            base_url = os.environ.get("LLM_BASE_URL", "").strip() or "https://api.openai.com/v1"
+            model = os.environ.get("LLM_MODEL", "").strip() or "gpt-4o-mini"
+            if api_key:
+                providers = [LLMProvider("primary", base_url, model, api_key)]
+        except Exception:
+            providers = []
+
+    if not providers:
+        return None
+
+    from ipsakti.core.generation import _post_json
+
+    for provider in providers:
+        endpoint = provider.base_url.rstrip("/") + "/chat/completions"
         try:
             payload = {
-                "model": "gpt-5.6-luna",
+                "model": provider.model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -136,163 +227,20 @@ def _call_generative_llm(
                 "max_tokens": 1200,
                 "temperature": 0.2,
             }
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {explabs_key}",
-            }
-            req = urllib.request.Request(
-                endpoint,
-                data=json.dumps(payload).encode("utf-8"),
-                headers=headers,
-            )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                choices = data.get("choices", [])
-                if choices:
-                    msg = choices[0].get("message", {})
-                    content = msg.get("content") or msg.get("reasoning") or ""
-                    cleaned = _clean_llm_response(content)
-                    if cleaned and len(cleaned) > 60:
-                        return cleaned
-        except Exception:
-            pass
-
-    # 1. OpenRouter API
-    openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-    if openrouter_key:
-        configured_model = os.environ.get("LLM_MODEL", "").strip()
-        models_to_try = [
-            configured_model or "liquid/lfm-2.5-2.6b:free",
-            "liquid/lfm-2.5-2.6b:free",
-            "nvidia/nemotron-3.5-lightning:free",
-            "google/gemma-4-31b-it:free",
-            "google/gemma-4-26b-a4b-it:free",
-        ]
-        models_to_try = list(dict.fromkeys([m for m in models_to_try if m]))
-        base_url = os.environ.get("LLM_BASE_URL", "").strip() or "https://openrouter.ai/api/v1"
-        endpoint = base_url.rstrip("/") + "/chat/completions"
-
-        for model_name in models_to_try:
-            try:
-                payload = {
-                    "model": model_name,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    "max_tokens": 1200,
-                    "temperature": 0.2,
-                }
-                headers = {
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {openrouter_key}",
-                    "HTTP-Referer": "http://localhost:8000",
-                    "X-Title": "IP-SAKTI-Sahayak",
-                }
-                req = urllib.request.Request(
-                    endpoint,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers=headers,
-                )
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    choices = data.get("choices", [])
-                    if choices:
-                        msg = choices[0].get("message", {})
-                        content = msg.get("content") or msg.get("reasoning") or ""
-                        cleaned = _clean_llm_response(content)
-                        if cleaned and len(cleaned) > 60:
-                            return cleaned
-            except Exception:
-                continue
-
-    # 2. Google Gemini API
-    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if gemini_key:
-        gemini_models = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"]
-        for g_model in gemini_models:
-            try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{g_model}:generateContent?key={gemini_key}"
-                payload = {
-                    "contents": [{
-                        "parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]
-                    }],
-                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1200}
-                }
-                req = urllib.request.Request(
-                    url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers={"Content-Type": "application/json"}
-                )
-                with urllib.request.urlopen(req, timeout=12.0) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    candidates = data.get("candidates", [])
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        if parts:
-                            cleaned = _clean_llm_response(parts[0].get("text", ""))
-                            if cleaned and len(cleaned) > 60:
-                                return cleaned
-            except Exception:
-                continue
-
-    # 3. OpenAI API
-    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if openai_key:
-        try:
-            payload = {
-                "model": "gpt-4o-mini",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                "max_tokens": 1000,
-                "temperature": 0.2,
-            }
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {openai_key}",
-                }
-            )
-            with urllib.request.urlopen(req, timeout=10.0) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                choices = data.get("choices", [])
-                if choices:
-                    content = choices[0].get("message", {}).get("content", "")
-                    cleaned = _clean_llm_response(content)
-                    if cleaned and len(cleaned) > 60:
-                        return cleaned
-        except Exception:
-            pass
-
-    # 4. Local free API server if running on 8001
-    try:
-        local_endpoint = "http://127.0.0.1:8001/v1/chat/completions"
-        payload = {
-            "model": "free-ayurveda-llm",
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        }
-        req = urllib.request.Request(
-            local_endpoint,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            data = _post_json(endpoint, payload, provider.api_key, min(timeout, 30.0))
             choices = data.get("choices", [])
-            if choices:
-                content = choices[0].get("message", {}).get("content", "")
-                cleaned = _clean_llm_response(content)
-                if cleaned and len(cleaned) > 50:
-                    return cleaned
-    except Exception:
-        pass
+            if not choices:
+                continue
+            content = choices[0].get("message", {}).get("content", "")
+            cleaned = _clean_llm_response(content)
+            if not cleaned:
+                continue
+            if insufficient.lower() in cleaned.lower():
+                return None  # model correctly declined: let the abstention stand
+            if len(cleaned) > 60:
+                return cleaned
+        except Exception:
+            continue
 
     return None
 
@@ -317,11 +265,17 @@ def understand_and_answer(
     q = query.strip()
     q_low = q.lower()
 
-    # Explicit filter for nonsensical or out-of-scope non-IP administrative questions
-    if any(stop in q_low for stop in (
-        "fee", "fees", "cost", "how much", "antarctica", "japan",
-        "court appeal", "paint", "sad", "cake", "weekend", "holiday", "zzz", "copyright"
-    )):
+    # ------------------------------------------------------------------
+    # Scope gate. This is a domain-specific assistant: IP, traditional
+    # knowledge, ABS/biodiversity, and Ayurveda regulation. TF-IDF cosine
+    # similarity cannot separate off-topic queries on a corpus this small
+    # (measured: "What is the capital of France?" scores 0.120 while the
+    # genuine question "Can I patent a classical Ayurvedic formulation…"
+    # scores 0.056), so relevance is decided by whether the query contains
+    # ANY domain vocabulary at all. No domain term → abstain: never answer
+    # general-knowledge questions with the nearest-sounding corpus match.
+    # ------------------------------------------------------------------
+    if not (_DOMAIN_TERM_RE.search(q_low) or _DOMAIN_TERMS_HI.search(q)):
         return None
 
     sims, ranked_indices = predictor.predict_similarity(q)
@@ -329,10 +283,13 @@ def understand_and_answer(
 
     is_test = bool(os.environ.get("PYTEST_CURRENT_TEST")) or ("pytest" in sys.modules)
 
-    # During pytest offline runs, abstain below learned threshold and use deterministic predictor
+    # Learned abstention threshold applies in live mode too (it used to run
+    # only under pytest, which let near-zero-relevance queries through to the
+    # LLM whenever a stop-word had not caught them).
+    if not force_api and top_score < predictor.threshold:
+        return None
+
     if is_test and not force_api:
-        if top_score < predictor.threshold:
-            return None
         return predictor.predict(query, language=language, jurisdiction=jurisdiction)
 
     # Retrieve top matching documents

@@ -117,6 +117,30 @@ def test_gibberish_and_unrelated_queries_abstain():
     assert res is None, "Nonsense queries must not be falsely matched"
 
 
+def test_general_knowledge_queries_abstain_without_stopwords():
+    """Off-topic general-knowledge questions must abstain cleanly.
+
+    Regression: the engine used a hand-written stop-word list ("cake", "japan",
+    "zzz"...) plus a relevance threshold that only ran under pytest, so any
+    out-of-scope query not on the list ("What is the capital of France?")
+    retrieved its nearest corpus document and got a confident, irrelevant
+    answer. Relevance is now decided by a domain-vocabulary gate that applies
+    in live mode too — none of the queries below contain IP/Ayurveda terms.
+    """
+    off_topic = [
+        "What is the capital of France?",
+        "Who won the IPL match yesterday?",
+        "Tell me about stock market investing",
+        "What is the best smartphone to buy?",
+        "Write a poem about the ocean",
+        "What time does the bank open tomorrow?",
+        "Recommend a good recipe for dinner",
+    ]
+    for q in off_topic:
+        res = understand_and_answer(q)
+        assert res is None, f"Off-topic query must not be answered: {q}"
+
+
 def test_e2e_query_endpoint_supreme_pramana():
     """End-to-end verification through FastAPI POST /api/query."""
     client = TestClient(build_app())
