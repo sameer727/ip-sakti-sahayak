@@ -38,6 +38,12 @@ htmlcov/
 *.log
 *.sqlite3
 
+# Runtime audit-trail persistence (hash-chained JSONL audit log)
+.data/
+
+# Local audit screenshots
+shots/
+
 # IDEs
 .idea/
 .vscode/

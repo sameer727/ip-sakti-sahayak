@@ -13,6 +13,11 @@ classification logic. Without a registered classification handler it returns
 """
 from __future__ import annotations
 
+import logging
+import os
+import threading
+import time
+import uuid
 from typing import Union
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -28,6 +33,8 @@ from .assistant import (
 from .config import get_config
 from .models import ClassifyRequest, ErrorBody, QueryRequest, QueryResponse
 from .routing import DOMAIN_LABELS, Domain, registered_specialist
+
+logger = logging.getLogger("ipsakti.api")
 
 app = FastAPI(
     title="IP-SAKTI Sahayak — M1 Main Legal AI Assistant",
@@ -66,6 +73,57 @@ async def _validation_error_handler(_: Request, exc: RequestValidationError):
     )
 
 
+# ---------------------------------------------------------------------------
+# Optional per-IP rate limiting (env-gated; off by default)
+#
+# Set IPSAKTI_RATE_LIMIT_PER_MIN to a positive integer to cap POST requests
+# per client IP per minute (429 RATE_LIMITED beyond that). Disabled by default
+# so local demos and the test suite are unaffected.
+# ---------------------------------------------------------------------------
+
+try:
+    _RATE_LIMIT_PER_MIN = int(os.environ.get("IPSAKTI_RATE_LIMIT_PER_MIN", "0") or "0")
+except ValueError:
+    _RATE_LIMIT_PER_MIN = 0
+
+_rate_lock = threading.Lock()
+_rate_buckets: dict[str, list[float]] = {}
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def _rate_limit_middleware(request: Request, call_next):
+    if _RATE_LIMIT_PER_MIN <= 0 or request.method != "POST":
+        return await call_next(request)
+    now = time.monotonic()
+    window_start = now - 60.0
+    ip = _client_ip(request)
+    with _rate_lock:
+        hits = [t for t in _rate_buckets.get(ip, []) if t > window_start]
+        if len(hits) >= _RATE_LIMIT_PER_MIN:
+            retry_after = max(1, int(60.0 - (now - hits[0])))
+            # Plain body: RATE_LIMITED is intentionally outside the Plan.md §7
+            # error contract (ErrorBody's Literal), so it must not use ErrorBody.
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": "RATE_LIMITED",
+                    "message": "Too many requests. Please retry shortly.",
+                },
+                headers={"Retry-After": str(retry_after)},
+            )
+        hits.append(now)
+        _rate_buckets[ip] = hits
+        # Opportunistic cleanup of stale buckets.
+        if len(_rate_buckets) > 1024:
+            for stale_ip in [k for k, v in _rate_buckets.items() if not v or v[-1] <= window_start][:512]:
+                _rate_buckets.pop(stale_ip, None)
+    return await call_next(request)
+
+
 @app.get("/api/health")
 def health() -> dict:
     cfg = get_config()
@@ -89,19 +147,27 @@ def query(query_request: QueryRequest) -> QueryResponse:
     try:
         result = handle_query(query_request)
     except ProcessingError as exc:
+        # Full detail goes to server logs only; the client gets a generic
+        # message plus a correlation id (no internal exception text leakage).
+        ref = uuid.uuid4().hex[:8]
+        logger.error("query processing error [%s]: %s", ref, exc, exc_info=True)
         return JSONResponse(
             status_code=502,
             content=ErrorBody(
                 error="PROCESSING_ERROR",
-                message=str(exc),
+                message="The assistant could not complete processing for this request. Please retry.",
+                detail=[{"ref": ref}],
             ).model_dump(),
         )
-    except Exception as exc:
+    except Exception:
+        ref = uuid.uuid4().hex[:8]
+        logger.exception("query internal failure [%s]", ref)
         return JSONResponse(
             status_code=500,
             content=ErrorBody(
                 error="PROCESSING_ERROR",
-                message=f"Internal processing failure: {exc}",
+                message="An unexpected internal failure occurred. Please retry.",
+                detail=[{"ref": ref}],
             ).model_dump(),
         )
     # "abstained" is a valid outcome: HTTP 200, abstention=true.
@@ -140,12 +206,15 @@ def classify(classify_request: ClassifyRequest) -> JSONResponse:
                 message=f"classification payload rejected: {exc}",
             ).model_dump(),
         )
-    except Exception as exc:
+    except Exception:
+        ref = uuid.uuid4().hex[:8]
+        logger.exception("classification failure [%s]", ref)
         return JSONResponse(
             status_code=502,
             content=ErrorBody(
                 error="PROCESSING_ERROR",
-                message=f"classification failed: {exc}",
+                message="Classification could not be completed. Please retry.",
+                detail=[{"ref": ref}],
             ).model_dump(),
         )
     if not isinstance(result, dict) or "formulation_class" not in result:
@@ -159,3 +228,11 @@ def classify(classify_request: ClassifyRequest) -> JSONResponse:
     # "abstained"-style outcomes do not exist for classification: an
     # Uncertain result with a clarification prompt is a valid HTTP 200 body.
     return JSONResponse(status_code=200, content=result)
+
+
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
+_FRONTEND_DIR = Path(__file__).resolve().parents[3] / "frontend"
+if _FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_FRONTEND_DIR), html=True), name="frontend")

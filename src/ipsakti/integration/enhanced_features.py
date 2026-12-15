@@ -11,7 +11,12 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import json
+import os
+import re
+import threading
 import uuid
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # ---------------------------------------------------------------------------
@@ -604,11 +609,154 @@ _MAX_MEMORY_RECORDS = 1000
 _ESCALATION_TICKETS: Dict[str, Dict[str, Any]] = {}
 _AUDIT_LOGS: List[Dict[str, Any]] = []
 
+# ---------------------------------------------------------------------------
+# Tamper-evident persistent audit storage (DPDP Act 2023 §6/§8 posture)
+#
+# Each record carries prev_hash + record_hash forming a hash chain: altering
+# or removing any persisted record breaks every hash after it, which
+# verify_audit_integrity() detects. Records are appended to a JSONL file
+# (default <repo>/.data/audit_log.jsonl; override with IPSAKTI_AUDIT_FILE,
+# disable persistence with IPSAKTI_AUDIT_PERSIST=0) so the trail survives
+# process restarts instead of living only in memory.
+# ---------------------------------------------------------------------------
+
+_AUDIT_LOCK = threading.Lock()
+_AUDIT_PREV_HASH = "0" * 64
+_AUDIT_LOADED = False
+_AUDIT_MEM_CAP = 1000
+
+
+def _audit_file_path() -> Optional[Path]:
+    """Resolve the audit JSONL path, or None when persistence is disabled."""
+    override = os.environ.get("IPSAKTI_AUDIT_FILE")
+    if override:
+        return Path(override)
+    if os.environ.get("IPSAKTI_AUDIT_PERSIST", "1").strip().lower() in (
+        "0", "false", "no", "off",
+    ):
+        return None
+    # src/ipsakti/integration/enhanced_features.py → parents[3] = repo root.
+    return Path(__file__).resolve().parents[3] / ".data" / "audit_log.jsonl"
+
+
+def _audit_load_locked() -> None:
+    """Load the persisted chain once so restarts continue the same hash chain."""
+    global _AUDIT_LOADED, _AUDIT_PREV_HASH
+    if _AUDIT_LOADED:
+        return
+    _AUDIT_LOADED = True
+    path = _audit_file_path()
+    if not path or not path.is_file():
+        return
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict):
+                    _AUDIT_LOGS.append(record)
+        if _AUDIT_LOGS:
+            del _AUDIT_LOGS[:-_AUDIT_MEM_CAP]
+            last = _AUDIT_LOGS[-1]
+            stored = last.get("record_hash")
+            if isinstance(stored, str) and len(stored) == 64:
+                _AUDIT_PREV_HASH = stored
+    except OSError:
+        pass
+
+
+def _audit_hash(record: Dict[str, Any]) -> str:
+    """SHA-256 over the record without its own record_hash field."""
+    payload = {k: v for k, v in record.items() if k != "record_hash"}
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
+
+
+def log_audit_event(event: Dict[str, Any]) -> None:
+    """Record a hash-chained audit event (DPDP Act 2023 Section 6 & 8).
+
+    Events must not carry raw personal data: callers pass metadata or a
+    query_hash (see submit_escalation). The record is appended to memory
+    (capped) and to the persistent JSONL chain when persistence is enabled;
+    persistence failures never break the query that produced the event."""
+    global _AUDIT_PREV_HASH
+    with _AUDIT_LOCK:
+        _audit_load_locked()
+        event_record = {
+            "id": f"AUD-{uuid.uuid4().hex[:8]}",
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "data_localisation": "Processed on Indian server (MeitY/DPDP compliant)",
+            **event,
+            "prev_hash": _AUDIT_PREV_HASH,
+        }
+        event_record["record_hash"] = _audit_hash(event_record)
+        _AUDIT_PREV_HASH = event_record["record_hash"]
+        _AUDIT_LOGS.append(event_record)
+        if len(_AUDIT_LOGS) > _AUDIT_MEM_CAP:
+            del _AUDIT_LOGS[:-_AUDIT_MEM_CAP]
+        path = _audit_file_path()
+        if path:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(event_record, ensure_ascii=False, default=str) + "\n")
+            except OSError:
+                pass
+
+
+def get_audit_trail(limit: int = 50) -> List[Dict[str, Any]]:
+    """Retrieve the most recent audit records (newest first)."""
+    with _AUDIT_LOCK:
+        return list(reversed(_AUDIT_LOGS[-limit:]))
+
+
+def verify_audit_integrity() -> Dict[str, Any]:
+    """Re-verify the persisted hash chain from the audit file.
+
+    Returns {"ok", "checked", "file"}: ok is False when any record's
+    record_hash does not match its recomputed hash or its prev_hash does not
+    chain to the previous record — i.e. the log was altered or truncated."""
+    with _AUDIT_LOCK:
+        path = _audit_file_path()
+        if not path:
+            return {"ok": True, "checked": 0, "file": None}
+        prev = "0" * 64
+        checked = 0
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except ValueError:
+                        return {"ok": False, "checked": checked, "file": str(path)}
+                    if record.get("prev_hash") != prev or _audit_hash(record) != record.get("record_hash"):
+                        return {"ok": False, "checked": checked, "file": str(path)}
+                    prev = record["record_hash"]
+                    checked += 1
+        except OSError as exc:
+            return {"ok": False, "checked": checked, "file": str(path), "error": str(exc)}
+        return {"ok": True, "checked": checked, "file": str(path)}
+
 
 def _clean_bounded_str(val: Any, max_len: int = 2000) -> str:
     if val is None:
         return ""
     return str(val).strip()[:max_len]
+
+
+# Pragmatic email shape check: one @, no whitespace, dotted domain. Full
+# RFC 5322 validation is out of scope — this only stops obviously malformed
+# addresses from reaching the facilitator desk.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -620,6 +768,15 @@ def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
     citations_count = len(raw_citations) if isinstance(raw_citations, list) else 0
     formulation_class = _clean_bounded_str(payload.get("formulation_class"), 100) or None
 
+    raw_email = _clean_bounded_str(payload.get("user_email"), 254)
+    if raw_email and not _EMAIL_RE.match(raw_email):
+        # An obviously malformed address would strand the ticket: drop it and
+        # say so, rather than silently contacting a dead channel.
+        email_status = "invalid_email_ignored"
+        raw_email = ""
+    else:
+        email_status = "provided" if raw_email else "missing"
+
     ticket = {
         "ticket_id": ticket_id,
         "status": "submitted",
@@ -628,7 +785,8 @@ def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
         "jurisdiction": _clean_bounded_str(payload.get("jurisdiction"), 100) or "India",
         "formulation_class": formulation_class,
         "user_name": _clean_bounded_str(payload.get("user_name"), 200),
-        "user_email": _clean_bounded_str(payload.get("user_email"), 254),
+        "user_email": raw_email,
+        "email_status": email_status,
         "user_phone": _clean_bounded_str(payload.get("user_phone"), 40),
         "user_organization": _clean_bounded_str(payload.get("user_organization"), 300),
         "details": _clean_bounded_str(payload.get("details"), 4000),
@@ -637,6 +795,11 @@ def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
         "expected_response_hours": 48,
         "facilitator_notes": "Assigned to empanelled AYUSH Patent Attorney / Regulatory Facilitator. Client will be contacted via registered email.",
     }
+    if email_status == "invalid_email_ignored":
+        ticket["facilitator_notes"] = (
+            "Provided email address was malformed and was not recorded. "
+            + ticket["facilitator_notes"]
+        )
 
     _ESCALATION_TICKETS[ticket_id] = ticket
     while len(_ESCALATION_TICKETS) > _MAX_MEMORY_RECORDS:
@@ -657,29 +820,6 @@ def submit_escalation(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 def get_escalation_ticket(ticket_id: str) -> Optional[Dict[str, Any]]:
     return _ESCALATION_TICKETS.get(ticket_id)
-
-
-# ---------------------------------------------------------------------------
-# 5. DPDP Act 2023 & MeitY AI Advisory Audit Logger
-# ---------------------------------------------------------------------------
-
-def log_audit_event(event: Dict[str, Any]) -> None:
-    """Record an audit event adhering to DPDP Act 2023 Section 6 & 8."""
-    event_record = {
-        "id": f"AUD-{uuid.uuid4().hex[:8]}",
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "data_localisation": "Processed on Indian server (MeitY/DPDP compliant)",
-        **event,
-    }
-    _AUDIT_LOGS.append(event_record)
-    # Cap memory log at 1000 items
-    if len(_AUDIT_LOGS) > 1000:
-        del _AUDIT_LOGS[0]
-
-
-def get_audit_trail(limit: int = 50) -> List[Dict[str, Any]]:
-    """Retrieve tamper-evident audit logs."""
-    return list(reversed(_AUDIT_LOGS[-limit:]))
 
 
 # ---------------------------------------------------------------------------
