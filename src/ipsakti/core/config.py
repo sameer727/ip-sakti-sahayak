@@ -170,6 +170,11 @@ def load_config() -> Config:
             ).strip()
     elif "openrouter" in base_url and os.environ.get("OPENROUTER_API_KEY"):
         api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    elif "freepi.ai" in base_url and os.environ.get("FREEPI_API_KEY"):
+        # The base URL was pointed at the Freepi Inference API explicitly:
+        # its key must win over the generic key-resolution chain above
+        # (OPENAI_API_KEY etc. would 401 against inference.freepi.ai).
+        api_key = os.environ.get("FREEPI_API_KEY", "").strip()
     elif "googleapis" in base_url and os.environ.get("GEMINI_API_KEY"):
         api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     elif "groq" in base_url and os.environ.get("GROQ_API_KEY"):

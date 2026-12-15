@@ -133,6 +133,30 @@ def test_load_config_builds_deduplicated_chain(monkeypatch, tmp_path):
     assert freepi.api_key == "ak_k"
 
 
+def test_explicit_freepi_base_url_uses_freepi_key_not_openai(monkeypatch):
+    """Pointing LLM_BASE_URL at Freepi must bind the Freepi key to the primary,
+    even when other provider keys (e.g. OPENAI_API_KEY) are also present —
+    an OpenAI key would 401 against inference.freepi.ai."""
+    from ipsakti.core import config as config_module
+
+    for var in ("LLM_API_KEY", "LLM_MODEL", "GROQ_API_KEY", "GEMINI_API_KEY",
+                "OPENROUTER_API_KEY", "EXPLABS_API_KEY", "FREE_API"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk_openai_key")
+    monkeypatch.setenv("FREEPI_API_KEY", "ak_freepi_key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://inference.freepi.ai/v1")
+    monkeypatch.setattr(config_module, "_config", None)
+    try:
+        cfg = config_module.load_config()
+        assert cfg.llm_base_url == "https://inference.freepi.ai/v1"
+        assert cfg.llm_api_key == "ak_freepi_key"
+        primary = cfg.llm_providers[0]
+        assert primary.api_key == "ak_freepi_key"
+        assert primary.model == "deepseek-v4.1-flash"  # default model for freepi
+    finally:
+        monkeypatch.setattr(config_module, "_config", None)
+
+
 def test_freepi_key_alone_is_a_working_primary(monkeypatch):
     from ipsakti.core import config as config_module
 
