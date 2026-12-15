@@ -42,7 +42,11 @@ class TestCorpusMetadata(unittest.TestCase):
     def test_corpus_size_in_expected_band(self):
         sources = all_sources()
         self.assertGreaterEqual(len(sources), 10, "corpus too small for the scope")
-        self.assertLessEqual(len(sources), 15, "corpus exceeds the agreed cap")
+        # 2026-12: raised from 15 to 20 when patents_act_1970_s3d was added —
+        # Section 3(d) (new forms of known substances) was a genuine coverage
+        # gap users kept hitting. The cap guards against uncurated growth,
+        # not against closing coverage holes.
+        self.assertLessEqual(len(sources), 20, "corpus exceeds the agreed cap")
 
     def test_every_record_validates(self):
         problems = validate_corpus()

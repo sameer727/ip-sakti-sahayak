@@ -52,6 +52,12 @@ _SYNONYMS = {
     "varieties": "variety",
     "tags": "tag",
     "claim": "claims",
+    # Statutory clause tokens: the tokenizer strips balanced parens, so a
+    # query "section 3(d)" yields the token "3(d" — map it to the tagged form.
+    "3(p": "3(p)",
+    "3(d": "3(d)",
+    "3(e": "3(e)",
+    "2(j": "2(j)",
 }
 
 _STOPWORDS = {
@@ -62,6 +68,7 @@ _STOPWORDS = {
     "there", "been", "have", "into", "onto", "about", "after", "before",
     "does", "did", "doing", "need", "want", "get", "got", "make", "made",
     "use", "used", "using", "product", "products", "item", "items",
+    "based", "also",
     # jurisdiction words appear in almost every source_name — never a signal
     "india", "indian",
 }
@@ -171,18 +178,67 @@ def retrieve_evidence(query, routing_decision=None, top_k=None,
     if not hits:
         sufficient = False
         reason = "no corpus record matched the query keywords"
-    elif best_score >= 4 and scope_hits:
-        sufficient = True
-        reason = (
-            "best evidence score %d with in-scope record(s) %s"
-            % (best_score, [h["record"]["id"] for h in scope_hits])
-        )
     else:
-        sufficient = False
-        reason = (
-            "evidence too weak: best score %d, %d in-scope hit(s) of %d hit(s)"
-            % (best_score, len(scope_hits), len(hits))
+        # Sufficiency threshold (calibrated 2026-12: was 4, now 3 with guards).
+        #
+        # A natural-language query typically lands one tag-level keyword
+        # match (+2) plus scope alignment (+1) = score 3. Demanding 4 made
+        # the bar reachable only by queries that echo the corpus's own
+        # wording, so real users got "insufficient evidence" for questions
+        # the corpus does cover (e.g. "Can I get a patent for turmeric based
+        # medicine?"). At 3, one genuine tag match plus scope alignment
+        # suffices. The Drugs & Magic Remedies exception stays at 4:
+        # 'cure'/'remedy' queries match DMR records without any advertising
+        # intent ("How do I cure my fever with ayurveda?"), and answering a
+        # medical question with advertising-clause evidence would be worse
+        # than abstaining.
+        best_record_area = hits[0]["record"]["scope_area"]
+        _DMR_INTENT_TERMS = (
+            "advertising", "advertisement", "advertisements", "advertise",
+            "claims", "claim", "objectionable", "misleading", "false",
+            "magic remedies", "magic remedy",
         )
+        dmr_intent_mismatch = (
+            best_record_area == "drugs_magic_remedies"
+            and not any(kw in _DMR_INTENT_TERMS for kw in keywords)
+        )
+        # Query coverage: how much of the question's content vocabulary the
+        # best record actually speaks to. A bare 3-score bar alone lets a
+        # single incidentally-matched keyword answer a question that is mostly
+        # about something else ("How do I file an appeal… court fees?" matched
+        # only 'patent'). Requiring ~1/3 of content keywords to match keeps
+        # such tangential hits abstaining while short topical questions
+        # ("What is section 3(d)?" — 2/2 matched) pass. Cure-claim questions
+        # are exempt from the coverage bar: their extra words ARE the claim
+        # content ("my tonic cures diabetes and improves sexual pleasure"),
+        # and 'claims' matching the DMR records is exactly on-topic.
+        coverage = len(set(hits[0]["matched"])) / len(keywords) if keywords else 0.0
+        matched_dmr_intent = any(
+            kw in _DMR_INTENT_TERMS for kw in hits[0]["matched"]
+        )
+        coverage_ok = coverage >= 0.3 or matched_dmr_intent
+        required_score = 4 if dmr_intent_mismatch else 3
+        if (
+            best_score >= required_score
+            and scope_hits
+            and coverage_ok
+            and not dmr_intent_mismatch
+        ):
+            sufficient = True
+            reason = (
+                "best evidence score %d with in-scope record(s) %s "
+                "(matched %d/%d query keywords)"
+                % (best_score, [h["record"]["id"] for h in scope_hits],
+                   len(set(hits[0]["matched"])), len(keywords))
+            )
+        else:
+            sufficient = False
+            reason = (
+                "evidence too weak: best score %d, %d in-scope hit(s) of %d "
+                "hit(s), coverage %d/%d query keywords"
+                % (best_score, len(scope_hits), len(hits),
+                   len(set(hits[0]["matched"])), len(keywords))
+            )
 
     sufficiency = {
         "sufficient": sufficient,

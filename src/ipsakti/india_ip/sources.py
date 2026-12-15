@@ -50,6 +50,56 @@ _CORPUS_TUPLE = (
     # formulation from an authoritative text?")
     # ------------------------------------------------------------------
     {
+        "id": "patents_act_1970_s3d",
+        "source_name": "The Patents Act, 1970 (Act 39 of 1970) — consolidated text, IP India",
+        "source_type": "statute",
+        "issuer": "Government of India; hosted by IP India (Office of CGPDTM)",
+        "jurisdiction": "India",
+        "scope_area": "patents",
+        "section": "Section 3(d)",
+        "section_title": "What are not inventions — clause (d) (new forms of known substances)",
+        "excerpt": (
+            "(d) the mere discovery of a new form of a known substance which does not "
+            "result in the enhancement of the known efficacy of that substance or the "
+            "mere discovery of any new property or new use for a known substance or of "
+            "the mere use of a known process, machine or apparatus unless such known "
+            "process results in a new product or employs at least one new reactant.\n\n"
+            "Explanation.\u2014For the purposes of this clause, salts, esters, ethers, "
+            "polymorphs, metabolites, pure form, particle size, isomers, mixtures of "
+            "isomers, complexes, combinations and other derivatives of known substance "
+            "shall be considered to be the same substance, unless they differ "
+            "significantly in properties with regard to efficacy."
+        ),
+        "url": (
+            "https://ipindia.gov.in/frontend/pdf/patents/"
+            "1_113_1_The_Patents_Act__1970___incorporating_all_amendments_till_1-08-2024.pdf"
+        ),
+        "effective_date": (
+            "Act 39 of 1970; clause (d) substituted by Act 15 of 2005, s. 2 "
+            "(w.e.f. 1-1-2005); consolidated official text includes amendments in "
+            "force up to 1 August 2024"
+        ),
+        "tags": [
+            "patents", "patent", "invention", "not patentable", "section 3d",
+            "3(d)", "3(d", "efficacy", "enhanced efficacy", "known substance",
+            "new form", "polymorph", "salt", "ester", "ether", "derivative",
+            "medicine", "novartis",
+        ],
+        "verification": {
+            "checked_on": "2026-12-15",
+            "method": "downloaded+extracted",
+            "url_status": "HTTP 200 (application/pdf, 665,996 bytes)",
+            "notes": (
+                "Excerpt extracted verbatim (whitespace normalised; PDF ligature "
+                "split 'diff er' joined to 'differ') from the official IP India "
+                "consolidated PDF, same file as patents_act_1970_s3p. Clause (d) "
+                "substituted by Act 15 of 2005; the marginal note records the "
+                "earlier substitution by Act 38 of 2002. Trailing amendment markers "
+                "and page number omitted."
+            ),
+        },
+    },
+    {
         "id": "patents_act_1970_s3p",
         "source_name": "The Patents Act, 1970 (Act 39 of 1970) — consolidated text, IP India",
         "source_type": "statute",

@@ -37,6 +37,13 @@ _DOMAIN_TERMS = (
     "nba", "national biodiversity", "state biodiversity", "biodiversity board",
     "biological diversity", "biopiracy", "bioprospecting", "prior informed consent",
     "mutually agreed terms",
+    # Statutory-clause and commerce-intent phrasings seen in real queries.
+    # Deliberately NOT including "copyright": the corpus's only copyright
+    # record covers the protection term, and "can I copyright my yoga video"
+    # must abstain (golden out-of-corpus scenario), not fetch that record.
+    "3(p)", "3(d)", "3(e)", "section 3", "efficacy", "polymorph",
+    "known substance", "novartis", "sell", "sale", "approval", "approvals",
+    "export", "remedy", "remedies", "home remedy",
     # Indian regulatory
     "ayush", "fssai", "cdsco", "drugs and cosmetics", "drugs & cosmetics",
     "asu", "ayurved", "ayush manufacturing", "first schedule", "state licensing",

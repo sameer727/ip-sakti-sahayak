@@ -171,8 +171,10 @@ _ABS_TK_STRONG = (
 # patent question should land on patents — handled by an explicit rule below.
 _SCOPE_TERMS = {
     "patents": (
-        "patent", "patentable", "patentability", "3(p)", "3p",
-        "inventive step", "invention", "inventions",
+        "patent", "patentable", "patentability", "3(p)", "3p", "3(d)", "3(d",
+        "3(e)", "3e", "section 3", "efficacy", "enhanced efficacy",
+        "known substance", "new form", "polymorph", "salt", "ester",
+        "derivative", "novartis", "inventive step", "invention", "inventions",
     ),
     "geographical_indications": (
         "gi tag", "gi registry", "geographical indication", "geographical indications",
@@ -200,6 +202,11 @@ _SCOPE_TERMS = {
         "drug license", "state licensing authority", "cosmetic", "cosmetics",
         "schedule t", "gmp", "cdsco", "dcgi", "new drug", "phytopharmaceutical",
         "clinical trial", "drug", "drugs",
+        # Commerce-intent words: users ask "what approvals do I need to sell
+        # X?" without naming the statute. These route to the regulatory area
+        # whose corpus covers licensing/definitions.
+        "sell", "sale", "selling", "approvals", "approval", "herbal",
+        "hair oil", "remedy", "remedies", "home remedy", "launch",
     ),
     "drugs_magic_remedies": (
         "advertisement", "advertisements", "advertising", "advertise",
