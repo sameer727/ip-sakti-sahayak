@@ -29,6 +29,10 @@ IN_SCOPE_MUST_ANSWER = [
     "Can I use the word Ayurveda in my product brand name?",
     "What is the difference between classical and proprietary medicine?",
     "Can I claim my tonic cures diabetes and also improve sexual pleasure?",
+    # Answered by the Part XVI / Schedule T records added 2026-12.
+    "I want to sell a herbal hair oil, what approvals do I need?",
+    "Do I need a license to sell ayurvedic products online?",
+    "Is neem based pesticide patentable in India?",
 ]
 
 
@@ -38,17 +42,16 @@ def test_realistic_in_scope_questions_reach_the_corpus():
         assert status == "ok", f"corpus-covered question abstained: {query!r} ({reason})"
 
 
-# Questions whose subject the 15-record corpus genuinely does not carry
-# (sale/licensing procedure detail, court procedure) must still abstain
-# honestly rather than serve tangential provisions.
+# Questions whose subject the corpus genuinely does not carry (court
+# procedure, shopping, TK-protection specifics, designed out-of-corpus)
+# must still abstain honestly rather than serve tangential provisions.
 CORPUS_GAP_MUST_ABSTAIN = [
-    "I want to sell a herbal hair oil, what approvals do I need?",
-    "Do I need a license to sell ayurvedic products online?",
     "Does Walmart sell ashwagandha?",
     "How do I file an appeal against a patent refusal in the Delhi High Court "
     "and what are the court fees?",
     "Can I copyright my yoga video series in India?",
     "How do I cure my fever with ayurveda?",
+    "How do I protect my grandmother's herbal remedy from being copied?",
 ]
 
 

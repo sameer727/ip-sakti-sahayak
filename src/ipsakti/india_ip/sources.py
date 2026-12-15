@@ -46,6 +46,122 @@ JURISDICTION = "India"
 
 _CORPUS_TUPLE = (
     # ------------------------------------------------------------------
+    # Drugs & Cosmetics Rules, 1945 — ASU manufacturing licence (Part XVI)
+    # and Schedule T GMP. Added 2026-12 to close the measured "what approvals
+    # do I need to sell …?" coverage gap. Both excerpts extracted verbatim
+    # from the official CDSCO consolidated PDF (as amended up to 01-07-2024).
+    # ------------------------------------------------------------------
+    {
+        "id": "dc_rules_1945_r153_r154",
+        "source_name": "The Drugs Rules, 1945 — consolidated text, CDSCO (as amended up to 01-07-2024)",
+        "source_type": "statute",
+        "issuer": "Government of India; hosted by CDSCO, Ministry of Health & Family Welfare",
+        "jurisdiction": "India",
+        "scope_area": "drugs_cosmetics",
+        "section": "Rules 153 & 154, Part XVI",
+        "section_title": "Application for, and form of, licence to manufacture for sale of Ayurvedic, Siddha or Unani drugs",
+        "excerpt": (
+            "153. Application for licence to manufacture Ayurvedic, Siddha or Unani "
+            "drugs.—(1) An application for the grant of licence to manufacture for "
+            "sale of Ayurvedic, Siddha or Unani drug, shall be made— (a) as defined "
+            "under clause (a) of section 3 of the Act, in Form 24D to the licensing "
+            "authority alongwith a fee of rupees two thousand; and (b) as defined in "
+            "sub-clause (i) of clause (h) of section 3 of the Act, in Form 24D to the "
+            "licensing authority alongwith a fee of rupees three thousand for the "
+            "first ten products and after the said ten products, an additional fee of "
+            "rupees two thousand per product, through the portal e-AUSHADHI "
+            "(www.e-aushadhi.gov.in) … pertaining to the licence for manufacture for "
+            "sale of Ayurvedic, Siddha or Unani drugs.\n\n"
+            "154. Form of licence to manufacture Ayurvedic, Siddha or Unani "
+            "drugs.—(1) Subject to the conditions of rule 157 being fulfilled, a "
+            "licence to manufacture for sale of any Ayurvedic, Siddha or Unani drugs "
+            "shall be issued in Form 25D within a period of two months from the date "
+            "of receipt of the application or from the date of compliance by the "
+            "applicant of shortcomings, if any, highlighted by the licensing "
+            "authority, as the case may be."
+        ),
+        "url": (
+            "https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2022/drug_rules/"
+            "Drugs%20Rules%201945_2024%2009.09.2024.pdf"
+        ),
+        "effective_date": (
+            "Drugs Rules, 1945 as amended vide G.S.R. 360(E) dated 01-07-2024 "
+            "(w.e.f. 01-07-2024); Part XVI governs manufacture for sale of ASU drugs"
+        ),
+        "tags": [
+            "drugs and cosmetics", "asu", "ayurveda", "ayurvedic", "siddha",
+            "unani", "licence", "licence to manufacture", "manufacturing licence",
+            "manufacture for sale", "sell", "sale", "selling", "approval",
+            "approvals", "form 24d", "form 25d", "state licensing authority",
+            "fees", "e-aushadhi", "herbal", "hair", "oil", "launch",
+        ],
+        "verification": {
+            "checked_on": "2026-12-15",
+            "method": "downloaded+extracted",
+            "url_status": "HTTP 200 (application/pdf, 7,491,646 bytes, 963 pages)",
+            "notes": (
+                "Rules 153 and 154 extracted verbatim (whitespace normalised) from "
+                "the official CDSCO consolidated Drugs Rules 1945 PDF, Part XVI. PDF "
+                "line-break artefacts joined ('condi tions'→'conditions', "
+                "'drags'→'drugs'). An unrelated proviso on the e-AUSHADHI transition "
+                "period is elided with an ellipsis; Rule 156 (perpetual validity with "
+                "annual self-declaration) is omitted for length and lives in the "
+                "source."
+            ),
+        },
+    },
+    {
+        "id": "dc_rules_1945_schedule_t",
+        "source_name": "The Drugs Rules, 1945 — Schedule T (GMP), CDSCO (as amended up to 01-07-2024)",
+        "source_type": "statute",
+        "issuer": "Government of India; hosted by CDSCO, Ministry of Health & Family Welfare",
+        "jurisdiction": "India",
+        "scope_area": "drugs_cosmetics",
+        "section": "Schedule T (See rule 157)",
+        "section_title": "Good Manufacturing Practices for Ayurvedic, Siddha and Unani medicines",
+        "excerpt": (
+            "SCHEDULE T (See rule 157) — GOOD MANUFACTURING PRACTICES FOR AYURVEDIC "
+            "SIDDHA AND UNANI MEDICINES. The Good Manufacturing Practices (GMP) are "
+            "prescribed as follows in Part I and Part II to ensure:— (i) raw materials "
+            "used in the manufacture of drugs are authentic, of prescribed quality and "
+            "are free from contamination; (ii) the manufacturing process is as has "
+            "been prescribed to maintain the standards; (iii) adequate quality control "
+            "measures are adopted; (iv) the manufactured drug which is released for "
+            "sale is of acceptable quality; and (v) to achieve the objectives listed "
+            "above, each licensee shall evolve methodology and procedures for "
+            "following the prescribed process of manufacture of drugs which should be "
+            "documented as a manual and kept for reference and inspection. However, "
+            "under IMCC Act, 1970 registered Vaidyas, Siddhas and Hakeems who prepare "
+            "medicines on their own to dispense to their patients and not selling such "
+            "drugs in the market are exempted from the purview of Good Manufacturing "
+            "Practices (GMP)."
+        ),
+        "url": (
+            "https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2022/drug_rules/"
+            "Drugs%20Rules%201945_2024%2009.09.2024.pdf"
+        ),
+        "effective_date": (
+            "Drugs Rules, 1945 as amended vide G.S.R. 360(E) dated 01-07-2024; "
+            "Schedule T prescribes GMP compliance for ASU manufacturing licences"
+        ),
+        "tags": [
+            "schedule t", "gmp", "good manufacturing practices", "manufacturing",
+            "manufacture for sale", "quality control", "premises", "licence",
+            "herbal", "hair", "oil", "ayurveda", "ayurvedic", "siddha", "unani",
+        ],
+        "verification": {
+            "checked_on": "2026-12-15",
+            "method": "downloaded+extracted",
+            "url_status": "HTTP 200 (application/pdf, 7,491,646 bytes, 963 pages)",
+            "notes": (
+                "Schedule T preamble extracted verbatim (whitespace normalised) from "
+                "the official CDSCO consolidated PDF (page 812 of 963). The operative "
+                "GMP parts (1.1 factory premises onwards) are summarised by the "
+                "preamble quoted here; consult the source for the full part text."
+            ),
+        },
+    },
+    # ------------------------------------------------------------------
     # Patents — golden scenario 1 ("Can I patent a classical Ayurvedic
     # formulation from an authoritative text?")
     # ------------------------------------------------------------------
