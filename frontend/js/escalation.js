@@ -77,10 +77,12 @@ const EscalationModal = (() => {
             <p>Your case has been forwarded to the <strong>${esc(ticket.assigned_desk)}</strong>.</p>
             <p>An empanelled AYUSH IP facilitator will contact you at <strong>${esc(ticket.user_email)}</strong> within <strong>${esc(ticket.expected_response_hours)} hours</strong>.</p>
             <div class="ticket-foot">
-              <button type="button" class="btn-primary" onclick="EscalationModal.close()">Done</button>
+              <button type="button" class="btn-primary" id="escDoneBtn">Done</button>
             </div>
           </div>
         `;
+        const doneBtn = successBox.querySelector("#escDoneBtn");
+        if (doneBtn) doneBtn.addEventListener("click", () => EscalationModal.close());
       } catch (err) {
         const formBox = el("escFormContainer");
         if (formBox) {

@@ -26,7 +26,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
-from .config import Config
+from .config import Config, LLMProvider
 from .corpus import Evidence
 from .models import Message, QueryRequest
 from .safety import _TAG_RE
@@ -174,16 +174,38 @@ class LLMGenerator:
         return f"{base}/chat/completions"
 
     def _call_transport(self, messages: List[dict]) -> dict:
-        return _post_json(
-            self._endpoint,
-            {
-                "model": self.config.llm_model,
-                "messages": messages,
-                "temperature": 0.1,
-            },
-            self.config.llm_api_key,
-            self.config.llm_timeout_secs,
+        """Call the chat-completions endpoint, failing over the provider chain.
+
+        Tries each configured provider in order (primary first) and returns
+        the first successful response. Only when every provider fails does the
+        exception propagate, which generate() converts into a safe abstention.
+        Kept single-argument so tests can stub it."""
+        providers = self.config.llm_providers or (
+            LLMProvider(
+                "primary",
+                self.config.llm_base_url,
+                self.config.llm_model,
+                self.config.llm_api_key,
+            ),
         )
+        last_exc: Exception = RuntimeError("no LLM provider configured")
+        for provider in providers:
+            base = provider.base_url.rstrip("/")
+            try:
+                return _post_json(
+                    f"{base}/chat/completions",
+                    {
+                        "model": provider.model,
+                        "messages": messages,
+                        "temperature": 0.1,
+                    },
+                    provider.api_key,
+                    self.config.llm_timeout_secs,
+                )
+            except Exception as exc:  # noqa: BLE001 — any transport failure → next provider
+                last_exc = exc
+                continue
+        raise last_exc
 
     def _extract_content(self, response: dict) -> Optional[str]:
         try:

@@ -1,5 +1,7 @@
 # IP-SAKTI Sahayak (Intellectual Property & Traditional Knowledge AI Assistant)
 
+[![tests](https://github.com/sameer727/ip-sakti-sahayak/actions/workflows/tests.yml/badge.svg)](https://github.com/sameer727/ip-sakti-sahayak/actions/workflows/tests.yml)
+
 **IP-SAKTI Sahayak** is a multi-agent, regulatory-grounded Artificial Intelligence decision support platform designed to assist inventors, MSMEs, researchers, and patent professionals in navigating Indian and International Intellectual Property regimes, Ayurvedic & formulation classification, Access & Benefit Sharing (ABS), and Traditional Knowledge Digital Library (TKDL) compliance.
 
 ---
@@ -30,7 +32,7 @@ The platform uses a modular, multi-domain architecture located under `src/ipsakt
 Python 3.10+ is recommended.
 
 ```bash
-git clone https://github.com/your-org/IP-SAKTI-Sahayak.git
+git clone https://github.com/sameer727/ip-sakti-sahayak.git
 cd IP-SAKTI-Sahayak
 
 # Create and activate virtual environment
@@ -61,9 +63,23 @@ python scripts/free_api_server.py
 
 ---
 
+## ⚙️ Runtime configuration & operations
+
+**LLM provider failover.** `load_config()` builds an ordered provider chain from whichever keys are present: `LLM_*` (explicit) → Experiential Labs → Groq → Gemini → OpenRouter → Freepi → OpenAI. If the active provider is down or rate-limited, `LLMGenerator` retries the next provider before falling back to the deterministic extractive generator. With no keys at all, the pipeline stays fully offline.
+
+**Rate limiting.** Off by default. Set `IPSAKTI_RATE_LIMIT_PER_MIN=<n>` to cap POST requests per client IP per minute; excess requests get `429 RATE_LIMITED` with a `Retry-After` header.
+
+**Audit trail persistence.** DPDP audit events are hash-chained (`prev_hash`/`record_hash`) and appended to `.data/audit_log.jsonl` by default, surviving restarts. Override the path with `IPSAKTI_AUDIT_FILE`, disable with `IPSAKTI_AUDIT_PERSIST=0`. Retention: records older than `IPSAKTI_AUDIT_RETENTION_DAYS` (default 1096 ≈ 36 months) or beyond `IPSAKTI_AUDIT_MAX_RECORDS` (default 50,000) are pruned automatically. `GET /api/audit-trail` reports live `chain_integrity`; tampering is detectable.
+
+**Security headers.** Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` and a `Content-Security-Policy` (`script-src 'self'`).
+
+Network-dependent tests are opt-in: set `RUN_NETWORK_TESTS=1`.
+
+---
+
 ## 🧪 Testing & Verification
 
-Run the entire unified test suite (all 815 tests across all domains):
+Run the entire unified test suite (all 842+ tests across all domains):
 ```bash
 python -m pytest tests
 ```

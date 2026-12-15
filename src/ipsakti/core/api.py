@@ -81,10 +81,13 @@ async def _validation_error_handler(_: Request, exc: RequestValidationError):
 # so local demos and the test suite are unaffected.
 # ---------------------------------------------------------------------------
 
-try:
-    _RATE_LIMIT_PER_MIN = int(os.environ.get("IPSAKTI_RATE_LIMIT_PER_MIN", "0") or "0")
-except ValueError:
-    _RATE_LIMIT_PER_MIN = 0
+def _rate_limit_per_min() -> int:
+    """Read per call (not at import) so tests can monkeypatch the env."""
+    try:
+        return int(os.environ.get("IPSAKTI_RATE_LIMIT_PER_MIN", "0") or "0")
+    except ValueError:
+        return 0
+
 
 _rate_lock = threading.Lock()
 _rate_buckets: dict[str, list[float]] = {}
@@ -95,15 +98,43 @@ def _client_ip(request: Request) -> str:
 
 
 @app.middleware("http")
+async def _security_headers_middleware(request: Request, call_next):
+    """Baseline browser hardening on every response.
+
+    CSP: scripts and styles load from this origin only. 'unsafe-inline' for
+    styles because the stylesheet and JS set inline style attributes (progress
+    bars, confidence meters); scripts need no inline allowance since all
+    handlers are addEventListener-bound."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "font-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'"
+    )
+    return response
+
+
+@app.middleware("http")
 async def _rate_limit_middleware(request: Request, call_next):
-    if _RATE_LIMIT_PER_MIN <= 0 or request.method != "POST":
+    limit = _rate_limit_per_min()
+    if limit <= 0 or request.method != "POST":
         return await call_next(request)
     now = time.monotonic()
     window_start = now - 60.0
     ip = _client_ip(request)
     with _rate_lock:
         hits = [t for t in _rate_buckets.get(ip, []) if t > window_start]
-        if len(hits) >= _RATE_LIMIT_PER_MIN:
+        if len(hits) >= limit:
             retry_after = max(1, int(60.0 - (now - hits[0])))
             # Plain body: RATE_LIMITED is intentionally outside the Plan.md §7
             # error contract (ErrorBody's Literal), so it must not use ErrorBody.

@@ -53,11 +53,24 @@ SPECIALIST_UNAVAILABLE_HI = (
 )
 
 
+@dataclass(frozen=True)
+class LLMProvider:
+    """One OpenAI-compatible chat-completions endpoint in the failover chain."""
+
+    name: str
+    base_url: str
+    model: str
+    api_key: str
+
+
 @dataclass
 class Config:
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
+    # Ordered failover chain (primary first). Empty tuple → the generator uses
+    # llm_base_url/llm_model/llm_api_key alone (backward-compatible default).
+    llm_providers: tuple = ()
     llm_timeout_secs: float = 30.0
     retrieval_top_k: int = 3
     # Raw retrieval score below which the assistant treats the corpus as having
@@ -109,6 +122,7 @@ def load_config() -> Config:
         or os.environ.get("GROQ_API_KEY")
         or os.environ.get("GEMINI_API_KEY")
         or os.environ.get("OPENROUTER_API_KEY")
+        or os.environ.get("FREEPI_API_KEY")
         or ""
     ).strip()
 
@@ -132,6 +146,9 @@ def load_config() -> Config:
     elif os.environ.get("OPENROUTER_API_KEY"):
         default_base_url = "https://openrouter.ai/api/v1"
         default_model = "minimax/minimax-m3:free"
+    elif os.environ.get("FREEPI_API_KEY"):
+        default_base_url = "https://inference.freepi.ai/v1"
+        default_model = "deepseek-v4.1-flash"
     elif is_free_local:
         default_base_url = "http://127.0.0.1:8001/v1"
         default_model = "free-ayurveda-llm"
@@ -162,10 +179,31 @@ def load_config() -> Config:
     elif ("127.0.0.1" in base_url or "localhost" in base_url) and not api_key:
         api_key = "free-local-key"
 
+    # Failover chain: primary endpoint first, then every other configured
+    # provider. If the primary is down or rate-limited, the generator retries
+    # the next one instead of immediately abstaining.
+    providers = [LLMProvider("primary", base_url, model, api_key)]
+    _FALLBACK_PRESETS = (
+        ("FREEPI_API_KEY", "freepi", "https://inference.freepi.ai/v1", "deepseek-v4.1-flash"),
+        ("EXPLABS_API_KEY", "experientiallabs", "https://api.experientiallabs.ai/v1", "gpt-5.6-luna"),
+        ("GROQ_API_KEY", "groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+        ("GEMINI_API_KEY", "gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.6-flash"),
+        ("OPENROUTER_API_KEY", "openrouter", "https://openrouter.ai/api/v1", "minimax/minimax-m3:free"),
+        ("OPENAI_API_KEY", "openai", "https://api.openai.com/v1", "gpt-4o-mini"),
+    )
+    for env_key, name, fb_url, fb_model in _FALLBACK_PRESETS:
+        fb_key = os.environ.get(env_key, "").strip()
+        if not fb_key:
+            continue
+        if fb_url == base_url and fb_model == model:
+            continue  # already the primary
+        providers.append(LLMProvider(name, fb_url, fb_model, fb_key))
+
     return Config(
         llm_api_key=api_key,
         llm_base_url=base_url,
         llm_model=model,
+        llm_providers=tuple(providers),
         llm_timeout_secs=float(os.environ.get("LLM_TIMEOUT_SECS", "60")),
         retrieval_top_k=int(os.environ.get("RETRIEVAL_TOP_K", "3")),
         min_evidence_score=float(os.environ.get("MIN_EVIDENCE_SCORE", "0.5")),
